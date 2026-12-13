@@ -784,6 +784,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     mDefaultAudioFormatParam = mState.getParameter(paramDefaultSendQual);
 
     const bool isplugin = !JUCEApplicationBase::isStandaloneApp();
+    mTsSilenceHardwareInput = !isplugin;
     if (isplugin) {
         // default dry to 1.0 if plugin
         mDry = 1.0;
@@ -866,7 +867,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
         struct ReconnectTimer : public Timer {
             explicit ReconnectTimer(SonobusAudioProcessor & p) : proc(p) {}
-            void timerCallback() override { proc.tsAutoReconnectTick(); proc.tsRolesTick(); }
+            void timerCallback() override { proc.tsAutoReconnectTick(); proc.tsPollLocalOutput(); proc.tsRolesTick(); }
             SonobusAudioProcessor & proc;
         };
         mAutoReconnectTimer = std::make_unique<ReconnectTimer>(*this);
@@ -7584,9 +7585,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     uint64_t t = aoo_osctime_get();
 
-    // TailSONcale: system audio capture replaces the hardware input (microphone stays unused)
-    if (mSysCaptureEnabled.get()) {
-        if (mSysCaptureReadable.get() && mSysCaptureBuffer.getNumSamples() >= numSamples && buffer.getNumChannels() >= 1) {
+    // TailSONcale: system audio capture is the only source. The hardware input (microphone) is never
+    // sent: the standalone app does not open it, and anything that arrives here anyway is silenced.
+    if (mSysCaptureEnabled.get() || mTsSilenceHardwareInput) {
+        if (mSysCaptureEnabled.get() && mSysCaptureReadable.get() && mSysCaptureBuffer.getNumSamples() >= numSamples && buffer.getNumChannels() >= 1) {
             float * capL = mSysCaptureBuffer.getWritePointer(0);
             float * capR = mSysCaptureBuffer.getWritePointer(1);
             mSystemCapture->read(capL, capR, numSamples);
@@ -7600,6 +7602,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         } else {
             for (int ch = 0; ch < jmin(2, buffer.getNumChannels()); ++ch) buffer.clear(ch, 0, numSamples);
         }
+        for (int ch = 2; ch < jmin(mainBusInputChannels, buffer.getNumChannels()); ++ch) buffer.clear(ch, 0, numSamples);
     }
 
     // meter input pre everything
@@ -9176,6 +9179,11 @@ bool SonobusAudioProcessor::isAddressBlocked(const String & ipaddr) const
     return false;
 }
 
+static String tsNormalizeAddr(const String & a)
+{
+    return a.startsWithIgnoreCase("::ffff:") ? a.substring(7) : a;
+}
+
 void SonobusAudioProcessor::addBlockedAddress(const String & ipaddr)
 {
     auto blocklist = mGlobalState.getOrCreateChildWithName(blockedAddressesKey, nullptr);
@@ -9192,7 +9200,17 @@ void SonobusAudioProcessor::addBlockedAddress(const String & ipaddr)
     }
     
     blocklist.appendChild(newchild, nullptr);
-    
+
+    {
+        // a blocked device is not queried again (discovery)
+        const ScopedLock pl (mPresenceLock);
+        mTsHeardOf.erase(tsNormalizeAddr(ipaddr));
+        if (mTsKnownPeers.contains(tsNormalizeAddr(ipaddr))) {
+            mTsKnownPeers.removeString(tsNormalizeAddr(ipaddr));
+            mTsKnownPeersDirty = true;
+        }
+    }
+
     storeGlobalState();
 }
 
@@ -9984,10 +10002,6 @@ void SonobusAudioProcessor::setRequireDeviceApproval(bool flag)
     storeGlobalState();
 }
 
-static String tsNormalizeAddr(const String & a)
-{
-    return a.startsWithIgnoreCase("::ffff:") ? a.substring(7) : a;
-}
 
 bool SonobusAudioProcessor::isAddressApproved(const String & ipaddr_) const
 {
@@ -10276,8 +10290,12 @@ static const Identifier tsClaimTimeKey ("tsClaimTime");
 static const Identifier tsClaimIdKey ("tsClaimId");
 static const Identifier tsJoinedKey ("tsJoined");
 static const Identifier tsJoinTargetKey ("tsJoinTarget");
+static const Identifier tsAutoOutputKey ("tsAutoOutput");
 
 static constexpr double tsPresenceIntervalMs = 3000.0;
+static const Identifier tsKnownPeersKey ("tsKnownPeers");
+static constexpr int tsMaxKnownPeers = 32;
+static constexpr double tsHeardOfForgetMs = 3600.0 * 1000.0;
 
 void SonobusAudioProcessor::tsLoadRoleState()
 {
@@ -10289,6 +10307,11 @@ void SonobusAudioProcessor::tsLoadRoleState()
         storeGlobalState();
     }
     mTsDeviceId = id;
+    {
+        const ScopedLock pl (mPresenceLock);
+        mTsKnownPeers = StringArray::fromTokens(mGlobalState.getProperty(tsKnownPeersKey).toString(), ",", "");
+        mTsKnownPeers.removeEmptyStrings();
+    }
     tsUpdateOwnPresence();
 }
 
@@ -10329,6 +10352,81 @@ void SonobusAudioProcessor::setOutputDevice(bool flag)
     tsUpdateOwnPresence();
     tsRolesTick();
     tsSendPresenceQueries(); // tell the others right away
+}
+
+void SonobusAudioProcessor::setOutputDeviceByUser(bool flag)
+{
+    mTsAutoOut = {};
+    setOutputDevice(flag);
+}
+
+bool SonobusAudioProcessor::getAutoOutputEnabled() const
+{
+    return (bool) mGlobalState.getProperty(tsAutoOutputKey, true);
+}
+
+void SonobusAudioProcessor::setAutoOutputEnabled(bool flag)
+{
+    mGlobalState.setProperty(tsAutoOutputKey, flag, nullptr);
+    storeGlobalState();
+    if (!flag) mTsAutoOut = {};
+    tsUpdateOwnPresence();
+}
+
+tailsoncale::LocalOutputState SonobusAudioProcessor::getLocalOutputState() const
+{
+    const ScopedLock pl (mPresenceLock);
+    return mTsLocalOutput;
+}
+
+void SonobusAudioProcessor::tsPollLocalOutput()
+{
+    // message thread, every second; the OS is asked every other second
+    if (++mTsOutputPollCounter < 2) return;
+    mTsOutputPollCounter = 0;
+
+    const auto st = tailsoncale::queryLocalOutput();
+    bool changed;
+    {
+        const ScopedLock pl (mPresenceLock);
+        changed = st != mTsLocalOutput;
+        mTsLocalOutput = st;
+    }
+    if (!st.supported) return;
+    if (changed) tsUpdateOwnPresence();
+
+    if (!isOutputDevice()) mTsAutoOut = {};   // left the output role some other way
+
+    const auto event = mTsHpTransitions.update(st.headphones);
+#if JUCE_ANDROID
+    // sharing again needs the system consent screen on Android - never pop it up unasked
+    constexpr bool canRejoin = false;
+#else
+    const bool canRejoin = tailsoncale::SystemAudioCapture::isSupported();
+#endif
+    const auto action = tailsoncale::decideAutoOutput(event, getAutoOutputEnabled(), isOutputDevice(),
+                                                      isJoined(), canRejoin, mTsAutoOut);
+    switch (action) {
+        case tailsoncale::AutoOutputAction::ClaimOutput:
+        {
+            DBG("TailSONcale: headphones connected - becoming the output");
+            const auto keep = mTsAutoOut;   // setOutputDevice() leaves 'joined' first
+            setOutputDevice(true);
+            mTsAutoOut = keep;
+            break;
+        }
+        case tailsoncale::AutoOutputAction::ReleaseOutput:
+            DBG("TailSONcale: headphones gone - no longer the output");
+            setOutputDevice(false);
+            break;
+        case tailsoncale::AutoOutputAction::ReleaseOutputAndRejoin:
+            DBG("TailSONcale: headphones gone - sharing again");
+            setOutputDevice(false);
+            setJoined(true);
+            break;
+        case tailsoncale::AutoOutputAction::None:
+            break;
+    }
 }
 
 bool SonobusAudioProcessor::isJoined() const
@@ -10454,11 +10552,21 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     p.claim = tsOwnClaim();
     p.joined = isJoined();
     p.canSend = tailsoncale::SystemAudioCapture::isSupported();
+    p.autoOutput = getAutoOutputEnabled();
+    {
+        const ScopedLock pl (mPresenceLock);
+        p.headphones = mTsLocalOutput.headphones;
+        p.headphonesName = mTsLocalOutput.headphonesName;
+    }
     const String target = (p.joined && !p.isOutput) ? getJoinTarget() : String();
 
     const ScopedLock pl (mPresenceLock);
     const auto newest = mPresenceTable.newestClaim();
     p.newestClaim = p.claim.newerThan(newest) ? p.claim : newest;
+    // tell the others which TailSONcale devices we hear from, so devices without the tailscale CLI find each other
+    const double nowMs = Time::getMillisecondCounterHiRes();
+    for (const auto & a : mPresenceTable.addresses())
+        if (mPresenceTable.isRunning(a, nowMs) && p.peers.size() < tailsoncale::PresenceInfo::maxPeers) p.peers.add(a);
     mTsOwnPresenceJson = p.toJson();
     mTsSendOnlyTo = target;
     mTsRestrictSend = p.isOutput || p.joined;
@@ -10480,6 +10588,12 @@ void SonobusAudioProcessor::tsSendPresenceQueries()
                 if (peer.online && peer.primaryIp().isNotEmpty()) candidates.addIfNotAlreadyThere(peer.primaryIp());
         }
         json = mTsOwnPresenceJson;
+
+        const double now = Time::getMillisecondCounterHiRes();
+        for (auto it = mTsHeardOf.begin(); it != mTsHeardOf.end();)
+            it = (now - it->second > tsHeardOfForgetMs) ? mTsHeardOf.erase(it) : std::next(it);
+        for (const auto & [a, t] : mTsHeardOf) candidates.addIfNotAlreadyThere(a);
+        for (const auto & a : mTsKnownPeers) candidates.addIfNotAlreadyThere(a);
     }
     for (const auto & a : getAllApprovedAddresses()) candidates.addIfNotAlreadyThere(a);
 
@@ -10510,11 +10624,29 @@ void SonobusAudioProcessor::tsHandlePresence(EndpointState * endpoint, const Str
     tailsoncale::PresenceInfo info;
     if (!tailsoncale::PresenceInfo::fromJson(json, info) || info.deviceId == mTsDeviceId.load()) return;
 
+    StringArray heardOf;
+    for (const auto & a : info.peers) {
+        const String n = tsNormalizeAddr(a);
+        if (n != addr && tailsoncale::TailscaleStatus::isTailscaleAddress(n) && !isAddressBlocked(n)) heardOf.add(n);
+    }
+
     String reply;
     {
         const ScopedLock pl (mPresenceLock);
-        mPresenceTable.update(addr, info, Time::getMillisecondCounterHiRes());
+        const double now = Time::getMillisecondCounterHiRes();
+        mPresenceTable.update(addr, info, now);
         if (isQuery) reply = mTsOwnPresenceJson;
+
+        for (const auto & a : heardOf)
+            if (!mPresenceTable.isRunning(a, now) && (mTsHeardOf.count(a) > 0 || mTsHeardOf.size() < 64))
+                mTsHeardOf[a] = now;
+        mTsHeardOf.erase(addr);
+
+        if (!mTsKnownPeers.contains(addr)) {
+            mTsKnownPeers.insert(0, addr);
+            while (mTsKnownPeers.size() > tsMaxKnownPeers) mTsKnownPeers.remove(mTsKnownPeers.size() - 1);
+            mTsKnownPeersDirty = true;
+        }
     }
     if (reply.isEmpty()) return;
 
@@ -10542,7 +10674,11 @@ void SonobusAudioProcessor::tsRolesTick()
         }
         if (tailsoncale::shouldStepDown(tsOwnClaim(), newest)) {
             DBG("TailSONcale: another device became the output - stepping down");
+            const bool rejoin = tailsoncale::autoOutputSteppedDown(mTsAutoOut);
             setOutputDevice(false);
+            // it was sharing its audio before the headphones made it the output: share again,
+            // now to the new output
+            if (rejoin) setJoined(true);
             return;
         }
     }
@@ -10581,6 +10717,21 @@ void SonobusAudioProcessor::tsRolesTick()
     }
 
     tsUpdateOwnPresence();
+
+    {
+        String known;
+        {
+            const ScopedLock pl (mPresenceLock);
+            if (mTsKnownPeersDirty) {
+                mTsKnownPeersDirty = false;
+                known = mTsKnownPeers.joinIntoString(",");
+            }
+        }
+        if (known.isNotEmpty()) {
+            mGlobalState.setProperty(tsKnownPeersKey, known, nullptr);
+            storeGlobalState();
+        }
+    }
 
     if (now - mTsLastQueryMs >= tsPresenceIntervalMs) {
         mTsLastQueryMs = now;

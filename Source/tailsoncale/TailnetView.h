@@ -43,10 +43,11 @@ private:
     SonobusAudioProcessor& processor;
     const bool embedded;
 
-    ::juce::Label titleLabel, tsStateLabel, captureStatusLabel, devicesLabel, addLabel, pendingLabel;
+    ::juce::Label titleLabel, tsStateLabel, captureStatusLabel, devicesLabel, addLabel, pendingLabel, trayHintLabel;
     ::juce::ToggleButton captureToggle { TRANS ("Share this computer's system audio") };
     ::juce::ToggleButton approvalToggle { TRANS ("Only accept approved devices") };
     ::juce::ToggleButton autoReconnectToggle { TRANS ("Reconnect automatically (sleep, restart, network change)") };
+    ::juce::ToggleButton autoOutputToggle { TRANS ("Become the output when headphones connect here") };
     ::juce::ToggleButton closeToTrayToggle { TRANS ("Keep running in the system tray when the window is closed") };
     ::juce::ToggleButton launchAtLoginToggle { TRANS ("Start with Windows (in the tray)") };
     ::juce::TextButton refreshButton { TRANS ("Refresh") };

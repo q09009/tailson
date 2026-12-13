@@ -50,19 +50,32 @@
 ## Device roles (output / Join)
 * **Not tested on real devices yet.** Covered by unit tests (presence/claims/join decision) and a Windows launch test only.
 * Presence answers expose this device's name, role and whether it can send to every device on the tailnet that runs TailSONcale (only Tailscale addresses are answered; blocked addresses are ignored). No audio and no credentials are in it.
-* Device discovery needs a target list: on Windows/Linux the `tailscale` CLI lists tailnet peers. On Android the tailnet cannot be listed by apps, so the phone only learns about devices that query it, that it has approved, or that were added by IP. The phone as *output* works because joined computers query it; set it as output first.
+* Device discovery needs a starting point: on Windows/Linux the `tailscale` CLI lists tailnet peers. On Android the tailnet cannot be listed by apps (the Tailscale app offers no API to other apps, and tailnet addresses are not scannable), so a phone finds other TailSONcale devices through (a) devices that query it, (b) the list of TailSONcale devices any running device passes along (0.6.1), and (c) devices it has heard from before (remembered). Two Android devices that have never met and no other running TailSONcale device: connect once by Tailscale IP / MagicDNS name - after that both remember each other.
 * Android can **Join** on Android 10+ (see *Android capture*); older Android versions are output-only.
 * Two devices turning output on within the same second: the claim with the later timestamp (then the higher random id) wins; device clocks that are minutes apart can make the "newest" choice surprising, but never leave two outputs.
 * Moving the output takes up to ~3–10 s for joined devices to follow (query interval + staleness).
 * While output or joined, a device sends only to its target. A device that is neither keeps the classic SonoBus behavior (Settings → Advanced).
 
+## Automatic output switching (0.6.0)
+* **Not tested with real earbuds yet.** Logic covered by unit tests; on this PC the Windows query reads the default playback device (`TailSONcaleTests.exe --output-probe`).
+* Only connect / disconnect *events* switch. Headphones that are already connected when the app starts do not take the output from another device (otherwise a PC starting at login would steal it from the phone).
+* Windows counts a device as headphones when it is Bluetooth or reports the *Headphones* / *Headset* form factor, and only while it is the **default** playback device. USB DACs / dongles that report *Speakers* are not recognised. Android: Bluetooth A2DP / LE audio, wired and USB headsets.
+* Earbuds connected to two devices at once (multipoint) count on both; whichever reported the connection last wins.
+* A device that switched to output by itself goes back to *Join* when the earbuds leave — on Windows. On Android, sharing again needs the system consent screen, so the phone does not rejoin by itself; press **Join**.
+* When the earbuds disconnect everywhere, nothing becomes the output automatically; no fallback order yet.
+* Windows: TailSONcale follows the default playback device only while it was playing to the default. A device picked by hand in Audio settings is kept.
+* Linux / macOS: not detected (setting hidden).
+* Several outputs at once (like surround speakers) is not supported. Devices have different buffers and Bluetooth delays and are not sample-synchronised, so real surround is not realistic; "the same music in several rooms" may come later.
+
 ## Audio
+* The microphone is never opened or sent (0.6.2); only system audio capture is shared. Android shows the microphone permission because AudioPlaybackCapture is tied to it.
 * Total latency is dominated by the jitter buffer (250 ms default; 150 / 80 ms presets, set on the listening device) plus Bluetooth (~150–250 ms for A2DP); the Bluetooth part is outside TailSONcale. Lower presets can drop out on weak Wi-Fi; the buffer then grows automatically and shrinks back after 10 s without drops.
 * PCM 16-bit stereo 48 kHz ≈ 1.6 Mbit/s per stream. Over a DERP relay or mobile data choose Opus (≥128 kbps/ch).
 
 ## UI
 * The simple main screen (default) is an overlay on top of the SonoBus editor; **Settings → Advanced** shows the full SonoBus UI, **Simple view** returns. The choice is remembered. The hidden SonoBus UI still runs its update timers underneath (small CPU cost).
 * Theme follows the system light/dark setting by default (Settings → Theme to force one). The **Advanced** SonoBus mixer keeps its original dark look. A statistics screen is not done — **Settings → Audio settings** opens the SonoBus audio settings panel.
+* Windows 11 puts new tray icons into the hidden icons (^) next to the clock; apps cannot move themselves onto the taskbar. Drag the icon there once (hint shown in Settings and in the first close bubble).
 * System tray, close-to-tray and *Start with Windows* are **Windows only**. On Linux closing the window quits the app (no tray yet); on Android the foreground service keeps audio running. Quit from the tray icon menu on Windows.
 * Several senders are summed by the SonoBus mixer without an extra limiter; very loud sources at once may clip. Turn one down per device.
 

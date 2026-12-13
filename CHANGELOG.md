@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.2] — Microphone never used (2026-12-13)
+
+### Fixed
+* **The microphone is no longer opened or sent.** The audio setup inherited from SonoBus opened the default input (the microphone) on every platform, and a device that shared without system capture, or that was not yet set as output / joined, could send it to connected devices (heard as the phone's microphone on the PC). The app now opens the audio device output-only (also when an older saved setup names an input), hides the input picker, no longer asks Android for the microphone just to start, and silences any hardware input before sending. System audio capture is the only source. Android still asks for the microphone permission when sharing starts, because AudioPlaybackCapture requires it; the microphone itself is not recorded.
+
+## [0.6.1] — Device discovery without the Tailscale CLI (2026-12-13)
+
+### Added
+* **Discovery between phones and tablets**: every device now tells the others which TailSONcale devices it hears from (addresses only, inside the tailnet), and remembers the devices that have answered it. Android devices, which cannot list the tailnet, now find each other through any running device that knows them (e.g. a PC with the `tailscale` CLI), and a device connected once by IP is found again automatically after a restart - on both sides. Blocking a device removes it from discovery.
+
+## [0.6.0] — Automatic output switching (2026-12-13)
+
+### Added
+* **Automatic output switching**: when Bluetooth earbuds or headphones are connected to a device, it becomes the output and the joined devices move there; when they are disconnected it stops being the output (a Windows PC that was sharing goes back to sharing). Settings → *Become the output when headphones connect here* (on by default). Windows and Android.
+* Device list and this-device card show the connected headphones.
+* Windows: playback follows the default playback device (e.g. earbuds connected to the PC) while TailSONcale plays to the default device.
+* `TailSONcaleTests.exe --output-probe` prints what the detection sees.
+
+### Changed
+* Settings and the first close bubble explain where the Windows 11 tray icon is (hidden icons, ^).
+
 ## [0.5.1] — New look, light theme (2026-12-13)
 
 ### Changed

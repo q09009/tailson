@@ -111,6 +111,64 @@ public:
 };
 #endif
 
+#if JUCE_WINDOWS
+// JUCE keeps playing to the device it opened even when the Windows default playback device changes
+// (e.g. Bluetooth earbuds were connected). While TailSONcale plays to the default device, follow it.
+// A device the user picked on purpose (not the default at that time) is left alone.
+class TailSONcaleDefaultOutputFollower : private Timer
+{
+public:
+    TailSONcaleDefaultOutputFollower (AudioDeviceManager& dm, SonobusAudioProcessor& p) : deviceManager (dm), processor (p)
+    {
+        startTimer (2000);
+    }
+
+private:
+    void timerCallback() override
+    {
+        const auto st = processor.getLocalOutputState();
+        if (! st.supported || st.defaultOutputName.isEmpty()) return;   // not polled yet
+
+        if (lastDefault.isEmpty()) { lastDefault = st.defaultOutputName; return; }
+
+        if (pending.isEmpty() && st.defaultOutputName != lastDefault)
+        {
+            const auto setup = deviceManager.getAudioDeviceSetup();
+            const bool wasOnDefault = setup.outputDeviceName == lastDefault;
+            lastDefault = st.defaultOutputName;
+            if (wasOnDefault && setup.outputDeviceName != st.defaultOutputName)
+            {
+                pending = st.defaultOutputName;
+                attempts = 0;
+            }
+        }
+
+        if (pending.isEmpty()) return;
+
+        auto* type = deviceManager.getCurrentDeviceTypeObject();
+        if (type == nullptr || ! type->getTypeName().startsWith ("Windows Audio") || pending != st.defaultOutputName || ++attempts > 10)
+        {
+            pending.clear();
+            return;
+        }
+
+        type->scanForDevices();   // a new Bluetooth device may not be in JUCE's list yet
+        if (! type->getDeviceNames (false).contains (pending)) return;   // try again in 2 s
+
+        auto setup = deviceManager.getAudioDeviceSetup();
+        setup.outputDeviceName = pending;
+        pending.clear();
+        const auto err = deviceManager.setAudioDeviceSetup (setup, true);
+        if (err.isNotEmpty()) DBG ("TailSONcale: could not follow the default output: " << err);
+    }
+
+    AudioDeviceManager& deviceManager;
+    SonobusAudioProcessor& processor;
+    String lastDefault, pending;
+    int attempts = 0;
+};
+#endif
+
 class SonobusStandaloneFilterApp  : public JUCEApplication, public Timer
 {
 public:
@@ -503,6 +561,8 @@ public:
 
            #if JUCE_WINDOWS
             setupTrayIcon();
+            if (auto* proc = getSonoProcessor())
+                outputFollower = std::make_unique<TailSONcaleDefaultOutputFollower> (mainWindow->getDeviceManager(), *proc);
             tailsoncale::LaunchAtLogin::refreshPathIfEnabled();
             mainWindow->setVisible (! (startInTray && trayIcon != nullptr));
            #else
@@ -745,6 +805,7 @@ public:
 #endif
 
        #if JUCE_WINDOWS
+        outputFollower = nullptr;
         trayIcon = nullptr;
        #endif
         mainWindow = nullptr;
@@ -970,13 +1031,14 @@ public:
             if (! shownTrayHint)
             {
                 shownTrayHint = true;
-                trayIcon->showInfoBubble ("TailSONcale", TRANS ("Still running in the system tray. Right-click the tray icon to quit."));
+                trayIcon->showInfoBubble ("TailSONcale", TRANS ("Still running in the system tray. Right-click the tray icon to quit. If you do not see it, click ^ next to the clock."));
             }
             return true;
         };
     }
 
     std::unique_ptr<TailSONcaleTrayIcon> trayIcon;
+    std::unique_ptr<TailSONcaleDefaultOutputFollower> outputFollower;
     bool shownTrayHint = false;
    #endif
 

@@ -11,6 +11,8 @@
 #include "../Source/tailsoncale/AutoReconnect.h"
 #include "../Source/tailsoncale/Presence.h"
 #include "../Source/tailsoncale/DesktopIntegration.h"
+#include "../Source/tailsoncale/AutoOutput.h"
+#include "../Source/tailsoncale/OutputDeviceMonitor.h"
 
 using namespace tailsoncale;
 
@@ -309,6 +311,23 @@ public:
             expect (q.deviceId == p.deviceId);
             expect (q.isOutput && q.claim == p.claim && q.newestClaim == p.newestClaim && q.canSend && ! q.joined);
 
+            expect (! q.headphones && q.headphonesName.isEmpty() && ! q.autoOutput);
+
+            p.headphones = true; p.headphonesName = "Galaxy Buds2 Pro"; p.autoOutput = true;
+            expect (PresenceInfo::fromJson (p.toJson(), q));
+            expect (q.headphones && q.headphonesName == "Galaxy Buds2 Pro" && q.autoOutput);
+
+            expect (q.peers.isEmpty());
+            p.peers = { "100.101.102.103", "fd7a:115c:a1e0::1" };
+            expect (PresenceInfo::fromJson (p.toJson(), q));
+            expect (q.peers == p.peers);
+            p.peers.clear();
+            for (int i = 0; i < 40; ++i) p.peers.add ("100.64.0." + juce::String (i));
+            expect (PresenceInfo::fromJson (p.toJson(), q));
+            expectEquals (q.peers.size(), PresenceInfo::maxPeers);   // capped
+            expect (PresenceInfo::fromJson ("{\"v\":1,\"name\":\"x\",\"peers\":[\"100.64.0.1\",7,\"\"]}", q));
+            expect (q.peers == juce::StringArray { "100.64.0.1" }); // non-strings and empty entries are dropped
+
             expect (! PresenceInfo::fromJson ("not json", q));
             expect (! PresenceInfo::fromJson ("{\"name\":\"x\"}", q));   // no version
             PresenceInfo notOut;
@@ -425,11 +444,75 @@ public:
     }
 };
 
+class AutoOutputTests : public juce::UnitTest
+{
+public:
+    AutoOutputTests() : juce::UnitTest ("AutoOutput", "TailSONcale") {}
+
+    void runTest() override
+    {
+        using namespace tailsoncale;
+        using E = HeadphoneTransitions::Event;
+        using A = AutoOutputAction;
+
+        beginTest ("headphones already connected at start never fire; changes need two equal readings");
+        {
+            HeadphoneTransitions t;
+            expect (t.update (true) == E::None);   // first reading only sets the state
+            expect (t.update (true) == E::None);
+            expect (t.update (false) == E::None);  // one reading is not enough (Bluetooth blips)
+            expect (t.update (true) == E::None);   // ...and a blip resets the count
+            expect (t.update (false) == E::None);
+            expect (t.update (false) == E::Disconnected);
+            expect (! t.connected());
+            expect (t.update (false) == E::None);
+            expect (t.update (true) == E::None);
+            expect (t.update (true) == E::Connected);
+        }
+
+        beginTest ("connect claims output, disconnect gives back only what auto switching took");
+        {
+            AutoOutputState s;
+            expect (decideAutoOutput (E::Connected, false, false, false, true, s) == A::None);   // turned off
+            expect (decideAutoOutput (E::Connected, true, true, false, true, s) == A::None);     // already output
+            expect (! s.autoClaimed);
+            expect (decideAutoOutput (E::Disconnected, true, true, false, true, s) == A::None);  // user made it output
+
+            expect (decideAutoOutput (E::Connected, true, false, false, true, s) == A::ClaimOutput);
+            expect (s.autoClaimed && ! s.rejoinAfter);
+            expect (decideAutoOutput (E::Disconnected, true, true, false, true, s) == A::ReleaseOutput);
+            expect (! s.autoClaimed);
+        }
+
+        beginTest ("a device that was sharing goes back to sharing - unless the platform has to ask first");
+        {
+            AutoOutputState s;
+            expect (decideAutoOutput (E::Connected, true, false, true, true, s) == A::ClaimOutput);
+            expect (decideAutoOutput (E::Disconnected, true, true, false, true, s) == A::ReleaseOutputAndRejoin);
+
+            AutoOutputState android;
+            expect (decideAutoOutput (E::Connected, true, false, true, false, android) == A::ClaimOutput);
+            expect (! android.rejoinAfter);
+            expect (decideAutoOutput (E::Disconnected, true, true, false, false, android) == A::ReleaseOutput);
+        }
+
+        beginTest ("stepping down because headphones moved elsewhere");
+        {
+            AutoOutputState s;
+            decideAutoOutput (E::Connected, true, false, true, true, s);
+            expect (autoOutputSteppedDown (s));
+            expect (! s.autoClaimed);
+            expect (! autoOutputSteppedDown (s));   // a user-chosen output never rejoins by itself
+        }
+    }
+};
+
 static CaptureFifoTests captureFifoTests;
 static TailscaleStatusTests tailscaleStatusTests;
 static ReconnectPolicyTests reconnectPolicyTests;
 static PresenceTests presenceTests;
 static LaunchAtLoginTests launchAtLoginTests;
+static AutoOutputTests autoOutputTests;
 
 static int captureSmoke (bool expectSignal)
 {
@@ -457,6 +540,15 @@ static int captureSmoke (bool expectSignal)
 
 int main (int argc, char** argv)
 {
+    if (argc > 1 && juce::String (argv[1]) == "--output-probe")
+    {
+        // what auto output switching sees right now (connect / disconnect headphones and run again)
+        juce::ScopedJuceInitialiser_GUI init;
+        const auto st = tailsoncale::queryLocalOutput();
+        std::printf ("supported: %d\ndefault output: %s\nheadphones: %d (bluetooth: %d) %s\n", (int) st.supported,
+                     st.defaultOutputName.toRawUTF8(), (int) st.headphones, (int) st.bluetooth, st.headphonesName.toRawUTF8());
+        return st.supported ? 0 : 2;
+    }
     if (argc > 1 && juce::String (argv[1]) == "--capture-smoke")
         return captureSmoke (argc > 2 && juce::String (argv[2]) == "--expect-signal");
 
