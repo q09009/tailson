@@ -22,7 +22,7 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * 🟡 multiple senders + mixing (SonoBus engine mixes per-peer streams with per-device volume/mute; manual procedure in `docs/TESTING.md`; not tested with 2+ real senders)
 * 🟡 auto-reconnect to connected devices after sleep / app restart / network outage (implemented, unit-tested; in daily use by the user, sleep/resume not explicitly tested)
 * ✅ Windows tray icon, close to tray, start with Windows (`--tray`), single instance (smoke-tested on Windows; real logon autostart not tested)
-* ✅ Android: system audio capture (MediaProjection + AudioPlaybackCapture, Android 10+) — verified on a real phone; apps that block capture (YouTube app, Minecraft) stay silent
+* ✅ Android: system audio capture (MediaProjection + AudioPlaybackCapture, Android 10+) — verified on a real phone; apps that block capture stay silent (the official YouTube app is allowed; Minecraft is silent for a reason not yet found)
 * ✅ product/binary renamed to TailSONcale, own icon, upstream auto-updater disabled (0.4.0)
 * ✅ renamed to **TailSON** (0.7.0): `TailSON.exe`, Linux `tailson`, Android label; Windows settings moved to `%APPDATA%\TailSON` (copied once from the old `SonoBus` folder). Android application id unchanged so updates install over the old app
 

@@ -464,7 +464,7 @@ juce::String SimpleMainView::captureText() const
             + (cap.getMode() == SystemAudioCapture::Mode::EndpointLoopback ? " " + TRANS ("(fallback mode: may echo received audio)")
                : cap.getMode() == SystemAudioCapture::Mode::MonitorSource ? " " + TRANS ("(includes this device's playback)")
                : (cap.getMode() == SystemAudioCapture::Mode::AndroidPlaybackCapture && ! cap.hasRecentSignal())
-                     ? " " + TRANS ("(some apps, e.g. the YouTube app, do not allow their audio to be shared)") : juce::String());
+                     ? " " + TRANS ("(some apps do not allow their audio to be shared)") : juce::String());
     auto err = cap.getLastError();
     if (err.isNotEmpty()) s << " - " << err;
     return s;
