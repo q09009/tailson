@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - system audio capture (what you hear on this computer).
+// TailSON - system audio capture (what you hear on this computer).
 //
 // Windows: WASAPI loopback.
 //   Preferred mode  = process loopback that EXCLUDES this process tree (Windows 10 2004 / build 19041+).
-//                     Audio received from other devices and played by TailSONcale is therefore
+//                     Audio received from other devices and played by TailSON is therefore
 //                     never re-captured, which prevents retransmission loops.
 //   Fallback mode   = classic endpoint loopback of the default render device. This one DOES
-//                     include TailSONcale's own output; the UI warns about it.
+//                     include TailSON's own output; the UI warns about it.
 // Linux:   PulseAudio "simple" API (also provided by PipeWire via pipewire-pulse), loaded at
 //          runtime, recording "@DEFAULT_MONITOR@" = everything played on the default output.
-//          This DOES include TailSONcale's own output (no per-process exclusion); the UI warns.
+//          This DOES include TailSON's own output (no per-process exclusion); the UI warns.
 // Android: AudioPlaybackCapture (Android 10+) via MediaProjection consent and a foreground service,
 //          see PlaybackCapture.java. Captures media/game/unknown usages of apps that allow it, never
-//          TailSONcale's own playback and never DRM-protected audio. The Java capture session outlives
+//          TailSON's own playback and never DRM-protected audio. The Java capture session outlives
 //          start()/stop() (engine restarts) so consent is not asked again; releasePlatformSession() ends it.
 // Other platforms: not implemented yet - isSupported() returns false.
 //

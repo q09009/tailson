@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - Android system audio capture (AudioPlaybackCapture, Android 10+).
+// TailSON - Android system audio capture (AudioPlaybackCapture, Android 10+).
 //
 // Records what other apps play (media, game and unknown usages) through the official
 // AudioPlaybackCapture API. Apps that opt out of capture and DRM-protected audio are never
-// captured. TailSONcale's own uid is excluded, so audio received from other devices and
+// captured. TailSON's own uid is excluded, so audio received from other devices and
 // played here is not sent back (no retransmission loop).
 
 package com.sonosaurus.sonobus;
@@ -21,7 +21,7 @@ import android.util.Log;
 @TargetApi(Build.VERSION_CODES.Q)
 public class PlaybackCapture
 {
-    private final static String TAG = "TailSONcale";
+    private final static String TAG = "TailSON";
 
     // states reported to C++ (keep in sync with SystemAudioCapture.cpp)
     public static final int STATE_STOPPED = 0;
@@ -103,7 +103,7 @@ public class PlaybackCapture
         stopRequested = false;
         final AudioRecord rec = record;
         final int chunkFrames = Math.max(64, rate / 100); // 10 ms reads
-        thread = new Thread(() -> readLoop(rec, chunkFrames), "TailSONcale capture");
+        thread = new Thread(() -> readLoop(rec, chunkFrames), "TailSON capture");
         thread.setPriority(Thread.MAX_PRIORITY);
         thread.start();
 

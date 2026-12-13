@@ -1,8 +1,8 @@
-# Building TailSONcale
+# Building TailSON
 
 ## Version numbers
 
-TailSONcale uses its own `MAJOR.MINOR.PATCH` version (unrelated to the SonoBus base version). Bump it for every build you hand out, so Android and app stores see an update:
+TailSON uses its own `MAJOR.MINOR.PATCH` version (unrelated to the SonoBus base version). Bump it for every build you hand out, so Android and app stores see an update:
 
 ```
 python scripts/set_version.py 0.4.1      # set everywhere
@@ -25,12 +25,12 @@ cmake -G "Visual Studio 18 2026" -A x64 -B build
 cmake --build build --config Release --target SonoBus_Standalone --parallel
 ```
 ```powershell
-cmake --build build --config Release --target TailSONcaleTests --parallel
+cmake --build build --config Release --target TailSONTests --parallel
 ```
 
-Output: `build\SonoBus_artefacts\Release\Standalone\TailSONcale.exe` (CMake target names stay `SonoBus_*` to ease upstream merges), tests: `build\TailSONcaleTests_artefacts\Release\TailSONcaleTests.exe`.
+Output: `build\SonoBus_artefacts\Release\Standalone\TailSON.exe` (CMake target names stay `SonoBus_*` to ease upstream merges), tests: `build\TailSONTests_artefacts\Release\TailSONTests.exe`.
 
-ASIO: optional. Put the Steinberg ASIO SDK at `..\asiosdk` (next to this repo) to enable it; otherwise WASAPI only. TailSONcale needs only WASAPI.
+ASIO: optional. Put the Steinberg ASIO SDK at `..\asiosdk` (next to this repo) to enable it; otherwise WASAPI only. TailSON needs only WASAPI.
 
 Note: `cmake --build ... -- /m` fails with VS 2026 ("MSB1008"); use `--parallel`.
 
@@ -40,15 +40,15 @@ Note: `cmake --build ... -- /m` fails with VS 2026 ("MSB1008"); use `--parallel`
 sudo apt-get install build-essential cmake pkg-config libasound2-dev libjack-jackd2-dev libopus-dev \
   libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libfreetype-dev libcurl4-openssl-dev
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target SonoBus_Standalone TailSONcaleTests -j"$(nproc)"
-./build/TailSONcaleTests_artefacts/Release/TailSONcaleTests            # unit tests
-./build/TailSONcaleTests_artefacts/Release/TailSONcaleTests --capture-smoke   # play something first
-./build/SonoBus_artefacts/Release/Standalone/tailsoncale
+cmake --build build --target SonoBus_Standalone TailSONTests -j"$(nproc)"
+./build/TailSONTests_artefacts/Release/TailSONTests            # unit tests
+./build/TailSONTests_artefacts/Release/TailSONTests --capture-smoke   # play something first
+./build/SonoBus_artefacts/Release/Standalone/tailson
 ```
 
 System audio capture needs PulseAudio or PipeWire with `pipewire-pulse` at run time (`libpulse0`, installed on desktop distros). No libpulse headers are needed to build. Install Tailscale (`/usr/bin/tailscale`) for the device list.
 
-CI: `.github/workflows/linux.yml` builds on Ubuntu 24.04, runs the unit tests and a capture test against a headless PulseAudio null sink playing a 440 Hz tone, and uploads the `tailsoncale` binary as an artifact.
+CI: `.github/workflows/linux.yml` builds on Ubuntu 24.04, runs the unit tests and a capture test against a headless PulseAudio null sink playing a 440 Hz tone, and uploads the `tailson` binary as an artifact.
 
 ## Android
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - device roles on the tailnet. Pure logic (no engine, no network).
+// TailSON - device roles on the tailnet. Pure logic (no engine, no network).
 //
-// Every TailSONcale instance answers a small presence query (/sb/tsq -> /sb/tsr, JSON payload) with
+// Every TailSON instance answers a small presence query (/sb/tsq -> /sb/tsr, JSON payload) with
 // its name, whether it is the output device and whether it has joined. One device in the tailnet is
 // the output; turning output on creates a claim (time, device id) that is passed along in every
 // query/reply, so an older output sees the newer claim and steps down. A joined device sends its
@@ -36,7 +36,7 @@ struct PresenceInfo
     bool headphones = false;    // headphones / earbuds are connected to it
     juce::String headphonesName;
     bool autoOutput = false;    // it becomes the output when headphones get connected to it
-    juce::StringArray peers;    // addresses of other TailSONcale devices it hears from (discovery)
+    juce::StringArray peers;    // addresses of other TailSON devices it hears from (discovery)
 
     static constexpr int maxPeers = 24;
 

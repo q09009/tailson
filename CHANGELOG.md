@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] — New name: TailSON (2026-12-13)
+
+### Changed
+* **TailSONcale is now TailSON** (Tail*scale* + *SON*oBus — "son why are you still switching bluetooth devices 😭"). App, window, tray, notification and Android label; `TailSON.exe` on Windows, `tailson` on Linux. GitHub repository: `q09009/tailson`.
+* Windows settings moved from `%APPDATA%\SonoBus` (shared with upstream SonoBus) to `%APPDATA%\TailSON`. The old folder is copied once on the first start, so devices, approvals and audio settings are kept; the old folder is left untouched. A *start with Windows* entry from before the rename is moved to the new name.
+* Unchanged on purpose: the Android application id (`io.github.q09009.tailsoncale`, so the update installs over the old app and keeps its settings), the network protocol (old and new versions work together) and internal code names.
+
 ## [0.6.2] — Microphone never used (2026-12-13)
 
 ### Fixed

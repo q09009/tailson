@@ -209,7 +209,7 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
 #if (JUCE_MAC || JUCE_IOS)
                 jfont.setTypefaceName("Apple SD Gothic Neo");
 #elif JUCE_ANDROID
-                // TailSONcale: DejaVuSans has no Hangul glyphs; GoNotoKurrent does
+                // TailSON: DejaVuSans has no Hangul glyphs; GoNotoKurrent does
                 return Typeface::createSystemTypefaceFor (BinaryData::GoNotoKurrentRegular_ttf, BinaryData::GoNotoKurrentRegular_ttfSize);
 #elif JUCE_WINDOWS
                 jfont.setTypefaceName("Malgun Gothic");

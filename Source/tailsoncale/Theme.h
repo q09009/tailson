@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - colours and widget look for the TailSONcale screens (main screen, settings).
+// TailSON - colours and widget look for the TailSON screens (main screen, settings).
 // Dark and light palettes; "system" follows the OS dark-mode setting. Fonts stay those of
 // SonoLookAndFeel so Korean/CJK text keeps its fallback fonts.
 // Header-only: the Android build lists its sources explicitly.
@@ -224,7 +224,7 @@ private:
     Palette pal;
 };
 
-// small drawing helpers shared by the TailSONcale screens
+// small drawing helpers shared by the TailSON screens
 inline void drawCard (::juce::Graphics& g, ::juce::Rectangle<int> r, const Palette& p, float radius = 12.0f)
 {
     g.setColour (p.card);

@@ -1182,7 +1182,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
     mTopLevelContainer->addAndMakeVisible (mSettingsButton.get());
     mTailnetButton = std::make_unique<TextButton>(TRANS("Simple view"));
-    mTailnetButton->setTooltip(TRANS("Back to the simple TailSONcale screen"));
+    mTailnetButton->setTooltip(TRANS("Back to the simple TailSON screen"));
     mTailnetButton->onClick = [this] { setSimpleViewMode(true); };
     mTopLevelContainer->addAndMakeVisible (mTailnetButton.get());
     mTopLevelContainer->addAndMakeVisible(mConnectButton.get());
@@ -1373,8 +1373,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     addChildComponent(mSimpleView.get());
     setSimpleViewMode(processor.getUseSimpleView());
 
-    // TailSONcale: the inherited updater checks the upstream SonoBus releases and would offer to
-    // replace TailSONcale with SonoBus, so it is disabled (no automatic check, no menu item).
+    // TailSON: the inherited updater checks the upstream SonoBus releases and would offer to
+    // replace TailSON with SonoBus, so it is disabled (no automatic check, no menu item).
 
    // Make sure that before the constructor has finished, you've set the
    // editor's size to whatever you need it to be.
@@ -5345,7 +5345,7 @@ bool SonobusAudioProcessorEditor::setupLocalisation(const String & overrideLang)
         displang = lang = overrideLang;
     }
     else {
-        // TailSONcale: Korean is the default UI language; English etc. stay selectable in Options
+        // TailSON: Korean is the default UI language; English etc. stay selectable in Options
         displang = lang = "ko";
     }
 

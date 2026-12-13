@@ -1,6 +1,6 @@
 # Third-party notices
 
-TailSONcale is distributed under GPL-3.0-or-later (see `LICENSE` and `LICENSE_EXCEPTION`). It contains:
+TailSON is distributed under GPL-3.0-or-later (see `LICENSE` and `LICENSE_EXCEPTION`). It contains:
 
 | Component | Location | License |
 |---|---|---|
@@ -17,6 +17,6 @@ TailSONcale is distributed under GPL-3.0-or-later (see `LICENSE` and `LICENSE_EX
 | DejaVu Sans font | `Source/DejaVuSans.ttf` | Bitstream Vera / DejaVu license |
 | Go Noto Kurrent font | `Source/GoNotoKurrent-Regular.ttf` | SIL OFL 1.1 |
 
-Not bundled: Steinberg ASIO SDK (optional build input), Tailscale (separately installed; TailSONcale only invokes its CLI).
+Not bundled: Steinberg ASIO SDK (optional build input), Tailscale (separately installed; TailSON only invokes its CLI).
 
 Check each component's own license file for the full text; this table is a summary.

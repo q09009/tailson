@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - desktop integration helpers (start with Windows).
+// TailSON - desktop integration helpers (start with Windows).
 // Header-only so the Android/mobile project does not need another source file.
 
 #pragma once
@@ -8,7 +8,7 @@
 
 namespace tailsoncale {
 
-/** Start TailSONcale (hidden in the tray) when the user signs in to Windows.
+/** Start TailSON (hidden in the tray) when the user signs in to Windows.
     Uses the per-user HKCU Run key, so no administrator rights are needed. The registry
     value itself is the source of truth, so the toggle always shows the real state. */
 struct LaunchAtLogin
@@ -47,10 +47,16 @@ struct LaunchAtLogin
        #endif
     }
 
-    /** if enabled, points the entry at the currently running executable (the app may have been moved) */
+    /** if enabled, points the entry at the currently running executable (the app may have been moved
+        or renamed); an entry from before the rename to TailSON is moved over */
     static void refreshPathIfEnabled()
     {
        #if JUCE_WINDOWS
+        if (::juce::WindowsRegistry::valueExists (legacyKey()))
+        {
+            ::juce::WindowsRegistry::deleteValue (legacyKey());
+            ::juce::WindowsRegistry::setValue (key(), command());
+        }
         if (isEnabled() && ::juce::WindowsRegistry::getValue (key()) != command())
             ::juce::WindowsRegistry::setValue (key(), command());
        #endif
@@ -59,6 +65,11 @@ struct LaunchAtLogin
 private:
    #if JUCE_WINDOWS
     static ::juce::String key()
+    {
+        return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\TailSON";
+    }
+
+    static ::juce::String legacyKey()
     {
         return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\TailSONcale";
     }

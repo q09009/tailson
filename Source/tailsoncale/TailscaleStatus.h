@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - read-only view of the local Tailscale client state.
+// TailSON - read-only view of the local Tailscale client state.
 //
 // Uses the official `tailscale status --json` CLI of the already-installed Tailscale client.
 // No API keys, no control-plane access, nothing is sent anywhere. If the CLI is unavailable

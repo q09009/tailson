@@ -23,15 +23,16 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * 🟡 auto-reconnect to connected devices after sleep / app restart / network outage (implemented, unit-tested; in daily use by the user, sleep/resume not explicitly tested)
 * ✅ Windows tray icon, close to tray, start with Windows (`--tray`), single instance (smoke-tested on Windows; real logon autostart not tested)
 * ✅ Android: system audio capture (MediaProjection + AudioPlaybackCapture, Android 10+) — verified on a real phone; apps that block capture (YouTube app, Minecraft) stay silent
-* ✅ product/binary renamed to TailSONcale (`TailSONcale.exe`, Linux `tailsoncale`, Android label), own icon, upstream auto-updater disabled (0.4.0). Settings stay in the old `SonoBus` folder so nothing is lost
+* ✅ product/binary renamed to TailSONcale, own icon, upstream auto-updater disabled (0.4.0)
+* ✅ renamed to **TailSON** (0.7.0): `TailSON.exe`, Linux `tailson`, Android label; Windows settings moved to `%APPDATA%\TailSON` (copied once from the old `SonoBus` folder). Android application id unchanged so updates install over the old app
 
 ## Phase 3 — Automation
 * ⬜ playback detection → send only when audio is present (capture already reports silence)
-* ✅ device discovery: tailnet devices from `tailscale status` (Windows/Linux) + presence answers show which ones run TailSONcale
-* ✅ discovery on Android (0.6.1): devices pass along the TailSONcale devices they hear from and remember the ones that answered
+* ✅ device discovery: tailnet devices from `tailscale status` (Windows/Linux) + presence answers show which ones run TailSON
+* ✅ discovery on Android (0.6.1): devices pass along the TailSON devices they hear from and remember the ones that answered
 * 🟡 headphone / Bluetooth output detection, polled every 2 s (Windows: default playback device via MMDevice API; Android: `AudioManager.getDevices`). Linux: not yet. Not tested with real earbuds yet
 * 🟡 automatic output switching: connecting headphones makes that device the output, disconnecting them gives it back (0.6.0, setting on by default). Not tested with real earbuds yet
-* 🟡 Windows: follows the default playback device while TailSONcale plays to the default (e.g. earbuds connected to the PC)
+* 🟡 Windows: follows the default playback device while TailSON plays to the default (e.g. earbuds connected to the PC)
 * 🟡 single output device on the tailnet + one-button Join that follows the output (presence protocol)
 * ⬜ priorities between several headphones / fallback output chosen by the user
 * ⬜ several outputs at once (multi-room). Not true surround: devices are not sample-synchronised

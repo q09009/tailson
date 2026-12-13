@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - simple main screen shown instead of the SonoBus collaboration UI.
+// TailSON - simple main screen shown instead of the SonoBus collaboration UI.
 //
 // Home: "This device" card (use as output / join), the devices on the tailnet with their role,
 // per-device volume and mute for devices playing here, and a one-time approval popup.

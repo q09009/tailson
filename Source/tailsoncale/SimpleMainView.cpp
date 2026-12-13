@@ -79,7 +79,7 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     setOpaque (true);
     setLookAndFeel (&laf);
 
-    title.setText ("TailSONcale", juce::dontSendNotification);
+    title.setText ("TailSON", juce::dontSendNotification);
     addAndMakeVisible (title);
     addAndMakeVisible (tsState);
 
@@ -661,7 +661,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
         else if (running)
         {
             it.order = 2; it.dot = pal().warn.withAlpha (0.6f);
-            parts.add (TRANS ("TailSONcale open"));
+            parts.add (TRANS ("TailSON open"));
         }
         else if (connected)
         {
@@ -676,7 +676,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
         else if (tp != nullptr && tp->online)
         {
             it.order = 3; it.dot = pal().off;
-            parts.add (TRANS ("Online - TailSONcale not detected"));
+            parts.add (TRANS ("Online - TailSON not detected"));
         }
         else if (tp != nullptr)
         {

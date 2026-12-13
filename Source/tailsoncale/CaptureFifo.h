@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - drift-compensating stereo FIFO between a capture thread and the audio callback.
+// TailSON - drift-compensating stereo FIFO between a capture thread and the audio callback.
 //
 // The system-audio capture (e.g. WASAPI loopback) runs on the clock of the *render* device,
 // while SonoBus' processBlock runs on the clock of the device chosen in the audio settings.

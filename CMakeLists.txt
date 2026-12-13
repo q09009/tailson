@@ -36,9 +36,9 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(SonoBus VERSION 0.6.2)
+project(SonoBus VERSION 0.7.0)
 
-set(BUILDVERSION 602)
+set(BUILDVERSION 700)
 
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
@@ -179,7 +179,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         PLUGIN_MANUFACTURER_CODE Sono
         PLUGIN_CODE ${plugincode}
         FORMATS ${formats}
-        DESCRIPTION "TailSONcale - audio sharing over Tailscale (based on SonoBus)"
+        DESCRIPTION "TailSON - audio sharing over Tailscale (based on SonoBus)"
         PRODUCT_NAME "${product_name}")
 
     juce_generate_juce_header("${target_name}")
@@ -210,7 +210,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         list (APPEND PlatSourceFiles  Source/CrossPlatformUtilsMac.mm)
     elseif (WIN32)
         list (APPEND HEADER_INCLUDES deps/windows)
-        # TailSONcale: ASIO is optional. Enable only when the Steinberg ASIO SDK is present.
+        # TailSON: ASIO is optional. Enable only when the Steinberg ASIO SDK is present.
         if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../asiosdk/common/iasiodrv.h")
             list (APPEND HEADER_INCLUDES ../asiosdk/common)
             list (APPEND PLAT_COMPILE_DEFS JUCE_ASIO=1)
@@ -647,8 +647,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
 endfunction()
 
 # most of the targets
-# TailSONcale: product (exe / window title) is TailSONcale; the target keeps the upstream name
-sono_add_custom_plugin_target(SonoBus TailSONcale "${FormatsToBuild}" FALSE  "NBus")
+# TailSON: product (exe / window title) is TailSON; the target keeps the upstream name
+sono_add_custom_plugin_target(SonoBus TailSON "${FormatsToBuild}" FALSE  "NBus")
 
 # Mobile targets
 #sono_add_custom_plugin_target(SonoBusMobile "AUv3 Standalone" FALSE "NBus")
@@ -657,22 +657,22 @@ sono_add_custom_plugin_target(SonoBus TailSONcale "${FormatsToBuild}" FALSE  "NB
 sono_add_custom_plugin_target(SonoBusInst "SonoBusInstrument" "VST3" TRUE  "IBus")
 
 
-# ---- TailSONcale unit tests (no audio hardware / network needed) ----
-option(TAILSONCALE_BUILD_TESTS "Build TailSONcale unit tests" ON)
-if (TAILSONCALE_BUILD_TESTS)
-    juce_add_console_app(TailSONcaleTests PRODUCT_NAME "TailSONcaleTests")
-    juce_generate_juce_header(TailSONcaleTests)
-    target_sources(TailSONcaleTests PRIVATE
-        tests/TailSONcaleTests.cpp
+# ---- TailSON unit tests (no audio hardware / network needed) ----
+option(TAILSON_BUILD_TESTS "Build TailSON unit tests" ON)
+if (TAILSON_BUILD_TESTS)
+    juce_add_console_app(TailSONTests PRODUCT_NAME "TailSONTests")
+    juce_generate_juce_header(TailSONTests)
+    target_sources(TailSONTests PRIVATE
+        tests/TailSONTests.cpp
         Source/tailsoncale/TailscaleStatus.cpp
         Source/tailsoncale/AutoReconnect.cpp
         Source/tailsoncale/Presence.cpp
         Source/tailsoncale/OutputDeviceMonitor.cpp
         Source/tailsoncale/SystemAudioCapture.cpp)
-    target_compile_definitions(TailSONcaleTests PRIVATE
+    target_compile_definitions(TailSONTests PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         $<$<BOOL:${WIN32}>:_USE_MATH_DEFINES>)
-    target_link_libraries(TailSONcaleTests PRIVATE
+    target_link_libraries(TailSONTests PRIVATE
         juce::juce_core juce::juce_events juce::juce_data_structures juce::juce_audio_basics
         juce::juce_recommended_config_flags)
 endif()

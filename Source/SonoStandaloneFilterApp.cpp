@@ -59,6 +59,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 #include "SonobusPluginEditor.h"
 #include "tailsoncale/DesktopIntegration.h"
+#include "tailsoncale/SettingsLocation.h"
 
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
@@ -74,17 +75,17 @@ namespace juce
 
 //==============================================================================
 #if JUCE_WINDOWS
-// TailSONcale: system tray icon. Left click opens the window, right click shows Open / Quit.
-class TailSONcaleTrayIcon : public SystemTrayIconComponent
+// TailSON: system tray icon. Left click opens the window, right click shows Open / Quit.
+class TailSONTrayIcon : public SystemTrayIconComponent
 {
 public:
     std::function<void()> onOpen, onQuit;
 
-    TailSONcaleTrayIcon()
+    TailSONTrayIcon()
     {
         auto icon = ImageCache::getFromMemory (BinaryData::tailsoncale_icon_256_png, BinaryData::tailsoncale_icon_256_pngSize);
         setIconImage (icon, icon);
-        setIconTooltip ("TailSONcale");
+        setIconTooltip ("TailSON");
     }
 
     void mouseDown (const MouseEvent& e) override
@@ -98,10 +99,10 @@ public:
         // without this the menu would not close when clicking elsewhere
         Process::makeForegroundProcess();
         PopupMenu m;
-        m.addItem (1, TRANS ("Open TailSONcale"));
+        m.addItem (1, TRANS ("Open TailSON"));
         m.addSeparator();
         m.addItem (2, TRANS ("Quit"));
-        Component::SafePointer<TailSONcaleTrayIcon> safe (this);
+        Component::SafePointer<TailSONTrayIcon> safe (this);
         m.showMenuAsync (PopupMenu::Options(), [safe] (int result) {
             if (safe == nullptr) return;
             if (result == 1 && safe->onOpen) safe->onOpen();
@@ -113,12 +114,12 @@ public:
 
 #if JUCE_WINDOWS
 // JUCE keeps playing to the device it opened even when the Windows default playback device changes
-// (e.g. Bluetooth earbuds were connected). While TailSONcale plays to the default device, follow it.
+// (e.g. Bluetooth earbuds were connected). While TailSON plays to the default device, follow it.
 // A device the user picked on purpose (not the default at that time) is left alone.
-class TailSONcaleDefaultOutputFollower : private Timer
+class TailSONDefaultOutputFollower : private Timer
 {
 public:
-    TailSONcaleDefaultOutputFollower (AudioDeviceManager& dm, SonobusAudioProcessor& p) : deviceManager (dm), processor (p)
+    TailSONDefaultOutputFollower (AudioDeviceManager& dm, SonobusAudioProcessor& p) : deviceManager (dm), processor (p)
     {
         startTimer (2000);
     }
@@ -159,7 +160,7 @@ private:
         setup.outputDeviceName = pending;
         pending.clear();
         const auto err = deviceManager.setAudioDeviceSetup (setup, true);
-        if (err.isNotEmpty()) DBG ("TailSONcale: could not follow the default output: " << err);
+        if (err.isNotEmpty()) DBG ("TailSON: could not follow the default output: " << err);
     }
 
     AudioDeviceManager& deviceManager;
@@ -178,9 +179,10 @@ public:
 
         PropertiesFile::Options options;
 
-        // TailSONcale: the settings file keeps its upstream name so renaming the app to
-        // TailSONcale does not lose existing settings (devices, approvals, audio setup).
-        options.applicationName     = "SonoBus";
+        // TailSON: Windows keeps its settings in %APPDATA%\TailSON (copied once from the old
+        // SonoBus folder); other platforms keep the upstream location so nothing is lost.
+        tailsoncale::migrateSettingsFolder();
+        options.applicationName     = tailsoncale::settingsAppName();
         options.filenameSuffix      = ".settings";
         options.osxLibrarySubFolder = "Application Support/SonoBus";
        #if JUCE_LINUX
@@ -214,7 +216,7 @@ public:
     const String getApplicationName() override              { return JucePlugin_Name; }
     const String getApplicationVersion() override           { return JucePlugin_VersionString; }
    #if JUCE_WINDOWS
-    // TailSONcale: one instance (fixed UDP port, tray icon); starting it again shows the window
+    // TailSON: one instance (fixed UDP port, tray icon); starting it again shows the window
     bool moreThanOneInstanceAllowed() override              { return false; }
    #else
     bool moreThanOneInstanceAllowed() override              { return true; }
@@ -562,7 +564,7 @@ public:
            #if JUCE_WINDOWS
             setupTrayIcon();
             if (auto* proc = getSonoProcessor())
-                outputFollower = std::make_unique<TailSONcaleDefaultOutputFollower> (mainWindow->getDeviceManager(), *proc);
+                outputFollower = std::make_unique<TailSONDefaultOutputFollower> (mainWindow->getDeviceManager(), *proc);
             tailsoncale::LaunchAtLogin::refreshPathIfEnabled();
             mainWindow->setVisible (! (startInTray && trayIcon != nullptr));
            #else
@@ -837,7 +839,7 @@ public:
         DBG("Url handled from another instance: " << url);
         
         if (mainWindow.get() != nullptr) {
-            // TailSONcale: launching again (start menu, autostart) brings the running one up
+            // TailSON: launching again (start menu, autostart) brings the running one up
             if (url.contains (tailsoncale::LaunchAtLogin::trayArgument))
                 return;
             showMainWindow();
@@ -1016,7 +1018,7 @@ public:
    #if JUCE_WINDOWS
     void setupTrayIcon()
     {
-        trayIcon = std::make_unique<TailSONcaleTrayIcon>();
+        trayIcon = std::make_unique<TailSONTrayIcon>();
         trayIcon->onOpen = [this] { showMainWindow(); };
         trayIcon->onQuit = [this] { systemRequestedQuit(); };
 
@@ -1031,14 +1033,14 @@ public:
             if (! shownTrayHint)
             {
                 shownTrayHint = true;
-                trayIcon->showInfoBubble ("TailSONcale", TRANS ("Still running in the system tray. Right-click the tray icon to quit. If you do not see it, click ^ next to the clock."));
+                trayIcon->showInfoBubble ("TailSON", TRANS ("Still running in the system tray. Right-click the tray icon to quit. If you do not see it, click ^ next to the clock."));
             }
             return true;
         };
     }
 
-    std::unique_ptr<TailSONcaleTrayIcon> trayIcon;
-    std::unique_ptr<TailSONcaleDefaultOutputFollower> outputFollower;
+    std::unique_ptr<TailSONTrayIcon> trayIcon;
+    std::unique_ptr<TailSONDefaultOutputFollower> outputFollower;
     bool shownTrayHint = false;
    #endif
 

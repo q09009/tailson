@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - auto-reconnect policy. Pure logic (no engine, no network), driven by a timer with
+// TailSON - auto-reconnect policy. Pure logic (no engine, no network), driven by a timer with
 // observations of the engine's peers; returns what to do for each remembered device.
 
 #pragma once

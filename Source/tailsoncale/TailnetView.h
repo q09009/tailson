@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - "Tailnet" panel: Tailscale state, devices, approvals, system audio capture.
+// TailSON - "Tailnet" panel: Tailscale state, devices, approvals, system audio capture.
 // Every value shown here comes from tailscaled or from the running audio engine; nothing is invented.
 
 #pragma once

@@ -4,7 +4,7 @@ Results below are **actual results** from 2026-12-08 on the development PC (Wind
 
 ## Automated
 
-`build\TailSONcaleTests_artefacts\Release\TailSONcaleTests.exe` — **PASS, 28 groups / 554 checks, 0 failures** (2026-12-13, incl. auto-reconnect policy, device roles and automatic output switching)
+`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 28 groups / 554 checks, 0 failures** (2026-12-13, incl. auto-reconnect policy, device roles and automatic output switching)
 
 | Test | What it proves |
 |---|---|
@@ -24,7 +24,7 @@ Windows build with auto-reconnect: app launches and runs 10 s without crash; And
 
 Status: **not tested with real earbuds.** Unit tests: `AutoOutputTests` (debounce, claim/release, rejoin, step-down) and presence JSON with headphone fields. `--output-probe` on this PC: `supported: 1`, default output *Voicemeeter Input*, headphones 0 (no Bluetooth audio device here).
 
-Needs the phone (P), a laptop or PC (L) and Bluetooth earbuds, TailSONcale on both, the setting on.
+Needs the phone (P), a laptop or PC (L) and Bluetooth earbuds, TailSON on both, the setting on.
 1. Earbuds on P, P is the output, L joined and playing on P.
 2. Connect the earbuds to L (disconnect them from P). Within ~5 s: L shows *Headphones: …* and becomes the output, P steps down. Music on L now plays locally on the earbuds.
 3. Connect the earbuds back to P. P becomes the output, L steps down and joins again by itself, its audio plays on P.
@@ -35,7 +35,7 @@ Needs the phone (P), a laptop or PC (L) and Bluetooth earbuds, TailSONcale on bo
 
 Status: **not tested on real devices.** Unit tests: `PresenceTests` (JSON round trip, staleness, claims + clock skew, join decision). Windows: app launches, the home screen lists the tailnet devices from `tailscale status` (seen 2026-12-13).
 
-Needs two Windows PCs (A, B) and the phone (P), all on the tailnet, TailSONcale running everywhere.
+Needs two Windows PCs (A, B) and the phone (P), all on the tailnet, TailSON running everywhere.
 1. P: tick **Use this device as the output**. A, B: the home list shows P as *Output* within ~5 s.
 2. A: press **Join**. P shows *"A wants to join"* → **Allow**. A shows *Sending to P*; music on A plays on P. P's list shows A *Joined - playing* with volume/mute.
 3. B: **Join** → Allow on P. Both play mixed on P. Volume/mute per device on P work.
@@ -43,13 +43,13 @@ Needs two Windows PCs (A, B) and the phone (P), all on the tailnet, TailSONcale 
 5. A: tick output. P steps down (checkbox clears within ~5 s); B moves to A (popup on A once). A's own Join is turned off.
 6. A: untick output. B shows *Joined - waiting for an output device*; ticking output on P again brings B back to P.
 7. P: **Deny** a new device C: no popup again for C until P restarts; C is listed in Settings → pending.
-8. Leave on A: P's list shows A as *TailSONcale open*; no audio from A.
+8. Leave on A: P's list shows A as *TailSON open*; no audio from A.
 
 ## Android capture manual test (phone → PC)
 
 Status: **tested by the user on a real phone (2026-12-13), steps 1–4.** Audio from Instagram, a music player and Blue Archive played on the PC. The YouTube app and Minecraft stayed silent (likely `ALLOW_CAPTURE_BY_SYSTEM`: the built-in system screen recorder does capture the YouTube app — see `KNOWN_LIMITATIONS.md`; a third-party recorder gets no internal audio from it either). Steps 5–9 and the Android 14 whole-screen consent are not yet recorded.
 
-Needs a PC and an Android 10+ phone on the tailnet, TailSONcale running on both.
+Needs a PC and an Android 10+ phone on the tailnet, TailSON running on both.
 1. PC: tick **Use this device as the output**.
 2. Phone: press **Join**. Allow the microphone permission (first time), then **Start now** in the system *recording/casting* dialog.
 3. PC: **Allow** the phone in the join popup. Phone shows *Sending to PC*.
@@ -77,10 +77,10 @@ On the PC press **Connect** for the phone once (the phone approves). Then, for e
 
 | Test | Result |
 |---|---|
-| `TailSONcaleTests.exe --capture-smoke` while a 440 Hz tone (amplitude 3000/32768) plays via another process | mode **WASAPI process loopback (excludes TailSONcale)**, 293/300 blocks with audio, peak **0.0916** (= 3000/32768 expected), 0 underruns |
+| `TailSONTests.exe --capture-smoke` while a 440 Hz tone (amplitude 3000/32768) plays via another process | mode **WASAPI process loopback (excludes TailSON)**, 293/300 blocks with audio, peak **0.0916** (= 3000/32768 expected), 0 underruns |
 | `tailscale status --json` on this PC | BackendState Running, 9 peers parsed |
 | Original SonoBus 1.7.2 build (before changes) | builds after making ASIO optional |
-| TailSONcale `SonoBus.exe` launch (before the rename) | runs 8 s without crash, 64 MB working set, bound UDP **11000** |
+| TailSON `SonoBus.exe` launch (before the rename) | runs 8 s without crash, 64 MB working set, bound UDP **11000** |
 | Android debug + release APK build | success (Gradle 8.14.3 / AGP 8.13 / NDK 27) |
 | Android launch on emulator (API 36) | **not run** — the AVD has a lock-screen PIN, the user profile stayed locked |
 
@@ -103,21 +103,21 @@ On the PC press **Connect** for the phone once (the phone approves). Then, for e
 
 | Test | Result |
 |---|---|
-| Build `SonoBus_Standalone` + `TailSONcaleTests` (GCC) | success, first try |
+| Build `SonoBus_Standalone` + `TailSONTests` (GCC) | success, first try |
 | Unit tests | **PASS, 9 groups / 42 checks** |
 | `--capture-smoke --expect-signal` with headless PulseAudio, null sink as default, `module-sine` 440 Hz | mode **PulseAudio/PipeWire monitor**, peak **0.50**, 0 underruns, drift ratio 1.0007, 97/300 blocks with audio (audio started late in the 3 s window on the CI VM; cause not investigated) |
 | Real desktop (PipeWire), Linux → Android playback | **not tested** |
 
-Manual Linux sender check: build per `docs/BUILD.md`, play music, run `--capture-smoke` (expect a non-zero peak), then start `tailsoncale`, enable *Share this device's audio* and connect to the phone as in the Windows procedure below. Do not play the phone's stream back on the Linux machine (it would be re-captured).
+Manual Linux sender check: build per `docs/BUILD.md`, play music, run `--capture-smoke` (expect a non-zero peak), then start `tailson`, enable *Share this device's audio* and connect to the phone as in the Windows procedure below. Do not play the phone's stream back on the Linux machine (it would be re-captured).
 
 ## Windows tray / autostart (2026-12-13, this PC)
 
 | Test | Result |
 |---|---|
-| `TailSONcale.exe --tray` | process stays up with no visible window, tray icon, UDP 11000 bound, ~59 MB |
+| `TailSON.exe --tray` | process stays up with no visible window, tray icon, UDP 11000 bound, ~59 MB |
 | Second launch while running | exits immediately (code 0) and brings the running window to the front |
 | Window close (WM_CLOSE) with *Keep running in the system tray* on | window hidden, process keeps running |
-| *Start with Windows* | unit test: writes `"<exe>" --tray` to `HKCU\...\Run\TailSONcale`, refreshes a stale path, removes it when off. **Real logon not tested** |
+| *Start with Windows* | unit test: writes `"<exe>" --tray` to `HKCU\...\Run\TailSON`, refreshes a stale path, removes it when off. **Real logon not tested** |
 | Tray icon menu (Open / Quit), sleep → resume reconnect | **not checked by hand** |
 
 ## Not tested (no hardware available)
@@ -132,7 +132,7 @@ Manual Linux sender check: build per `docs/BUILD.md`, play music, run `--capture
 
 Prereqs: Tailscale logged in on PC and phone, same tailnet; phone paired with Bluetooth earbuds.
 
-1. PC: run TailSONcale (`TailSONcale.exe`). Audio settings: output = any device, sample rate 48 kHz.
+1. PC: run TailSON (`TailSON.exe`). Audio settings: output = any device, sample rate 48 kHz.
 2. Phone: install `app-debug_-debug.apk`, open, allow microphone permission prompt (required by SonoBus' audio engine to open the duplex stream; mic is not sent). Set output to the Bluetooth device if not default.
 3. Phone: open the **Devices** tab, note "this device" is *not* shown (no CLI on Android) — read the phone's Tailscale IP in the Tailscale app.
 4. PC: **Devices** → the phone appears in the device list (from `tailscale status`) → **Connect**.
@@ -140,7 +140,7 @@ Prereqs: Tailscale logged in on PC and phone, same tailnet; phone paired with Bl
 6. PC: press **Connect** again. Expected: the peer appears under *Connected devices* on **Home** on both devices, with volume / Mute / Disconnect.
 7. PC: **Home** → tick **Share this device's audio**. Status shows `Sharing - playing` once something plays.
 8. Play music on the PC (YouTube, Spotify). Expected: audible on the earbuds after ~0.3–0.6 s; PC speakers keep playing too (Local + Remote — see KNOWN_LIMITATIONS).
-9. Turn the phone screen off for 10 min. Expected: no dropouts (foreground notification "TailSONcale" visible).
+9. Turn the phone screen off for 10 min. Expected: no dropouts (foreground notification "TailSON" visible).
 10. On **Home** check the peer's detail line (codec, measured kbps, buffer ms, drops); record values. **Advanced** opens the full SonoBus mixer, **Simple view** returns.
 11. Feedback check: on the PC also receive audio from the phone (phone mic is off by default — use a second PC instead) and verify the received audio is **not** sent back (peak meter of the send stays at the music level).
 

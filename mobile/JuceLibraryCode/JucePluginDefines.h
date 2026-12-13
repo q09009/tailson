@@ -41,10 +41,10 @@
  #define JucePlugin_Enable_ARA             0
 #endif
 #ifndef  JucePlugin_Name
- #define JucePlugin_Name                   "TailSONcale"
+ #define JucePlugin_Name                   "TailSON"
 #endif
 #ifndef  JucePlugin_Desc
- #define JucePlugin_Desc                   "TailSONcale - audio sharing over Tailscale (based on SonoBus)"
+ #define JucePlugin_Desc                   "TailSON - audio sharing over Tailscale (based on SonoBus)"
 #endif
 #ifndef  JucePlugin_Manufacturer
  #define JucePlugin_Manufacturer           "Sonosaurus"
@@ -77,13 +77,13 @@
  #define JucePlugin_EditorRequiresKeyboardFocus  0
 #endif
 #ifndef  JucePlugin_Version
- #define JucePlugin_Version                0.6.2
+ #define JucePlugin_Version                0.7.0
 #endif
 #ifndef  JucePlugin_VersionCode
- #define JucePlugin_VersionCode            0x602
+ #define JucePlugin_VersionCode            0x700
 #endif
 #ifndef  JucePlugin_VersionString
- #define JucePlugin_VersionString          "0.6.2"
+ #define JucePlugin_VersionString          "0.7.0"
 #endif
 #ifndef  JucePlugin_VSTUniqueID
  #define JucePlugin_VSTUniqueID            JucePlugin_PluginCode

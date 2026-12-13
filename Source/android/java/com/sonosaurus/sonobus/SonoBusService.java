@@ -47,7 +47,7 @@ public class SonoBusService extends Service {
         //doStartForeground();
     }
     
-    // TailSONcale: audio playback capture session (Android 10+), kept across engine restarts
+    // TailSON: audio playback capture session (Android 10+), kept across engine restarts
     private boolean foregroundRequested = false;
     private MediaProjection mProjection = null;
     private PlaybackCapture mCapture = null;
@@ -174,7 +174,7 @@ public class SonoBusService extends Service {
         // handle build version above android oreo
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
             mNotificationManager.getNotificationChannel(FOREGROUND_CHANNEL_ID) == null) {
-            CharSequence name = "TailSONcale Audio"; //getString(R.string.text_name_notification);
+            CharSequence name = "TailSON Audio"; //getString(R.string.text_name_notification);
             int importance = NotificationManager.IMPORTANCE_LOW;
             NotificationChannel channel = new NotificationChannel(FOREGROUND_CHANNEL_ID, name, importance);
             channel.enableVibration(false);
@@ -199,7 +199,7 @@ public class SonoBusService extends Service {
 		PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_UPDATE_CURRENT | immutableflag);
         
         
-        // TailSONcale: platform Notification.Builder (no androidx dependency needed)
+        // TailSON: platform Notification.Builder (no androidx dependency needed)
         Notification.Builder notificationBuilder;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             notificationBuilder = new Notification.Builder(this, FOREGROUND_CHANNEL_ID);
@@ -208,7 +208,7 @@ public class SonoBusService extends Service {
             notificationBuilder.setPriority(Notification.PRIORITY_LOW);
         }
         
-        notificationBuilder.setContentTitle("TailSONcale")
+        notificationBuilder.setContentTitle("TailSON")
         .setContentText(capturing ? "Sharing this phone's audio over your tailnet" : "Receiving / sending audio over your tailnet")
         .setOnlyAlertOnce(true)
         .setAutoCancel(true)
