@@ -36,6 +36,7 @@
 
 // HACK
 #include "SonobusPluginEditor.h"
+#include "tailsoncale/AudioInputPolicy.h"
 
 #include <limits>
 #include <algorithm>
@@ -113,7 +114,9 @@ public:
         if (preferredSetupOptions != nullptr)
             options.reset (new AudioDeviceManager::AudioDeviceSetup (*preferredSetupOptions));
 
-        auto audioInputRequired = (inChannels > 0);
+        // TailSONcale: the microphone is never opened (system audio capture asks for its own permission)
+        ignoreUnused (inChannels);
+        auto audioInputRequired = false;
 
         if (audioInputRequired && RuntimePermissions::isRequired (RuntimePermissions::recordAudio)
             && ! RuntimePermissions::isGranted (RuntimePermissions::recordAudio))
@@ -445,6 +448,7 @@ public:
                                   true,
                                   preferredDefaultDeviceName,
                                   prefSetupOptions.get());
+        tailsoncale::closeHardwareInput (deviceManager);
 
 #if JUCE_IOS
         // get current audio device and change a setting if necessary

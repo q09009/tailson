@@ -784,6 +784,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     mDefaultAudioFormatParam = mState.getParameter(paramDefaultSendQual);
 
     const bool isplugin = !JUCEApplicationBase::isStandaloneApp();
+    mTsSilenceHardwareInput = !isplugin;
     if (isplugin) {
         // default dry to 1.0 if plugin
         mDry = 1.0;
@@ -7584,9 +7585,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     uint64_t t = aoo_osctime_get();
 
-    // TailSONcale: system audio capture replaces the hardware input (microphone stays unused)
-    if (mSysCaptureEnabled.get()) {
-        if (mSysCaptureReadable.get() && mSysCaptureBuffer.getNumSamples() >= numSamples && buffer.getNumChannels() >= 1) {
+    // TailSONcale: system audio capture is the only source. The hardware input (microphone) is never
+    // sent: the standalone app does not open it, and anything that arrives here anyway is silenced.
+    if (mSysCaptureEnabled.get() || mTsSilenceHardwareInput) {
+        if (mSysCaptureEnabled.get() && mSysCaptureReadable.get() && mSysCaptureBuffer.getNumSamples() >= numSamples && buffer.getNumChannels() >= 1) {
             float * capL = mSysCaptureBuffer.getWritePointer(0);
             float * capR = mSysCaptureBuffer.getWritePointer(1);
             mSystemCapture->read(capL, capR, numSamples);
@@ -7600,6 +7602,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         } else {
             for (int ch = 0; ch < jmin(2, buffer.getNumChannels()); ++ch) buffer.clear(ch, 0, numSamples);
         }
+        for (int ch = 2; ch < jmin(mainBusInputChannels, buffer.getNumChannels()); ++ch) buffer.clear(ch, 0, numSamples);
     }
 
     // meter input pre everything

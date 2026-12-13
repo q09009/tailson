@@ -21,6 +21,7 @@
 #include "LatencyMatchView.h"
 #include "SuggestNewGroupView.h"
 #include "SonoCallOutBox.h"
+#include "tailsoncale/AudioInputPolicy.h"
 #include <sstream>
 
 #if JUCE_ANDROID
@@ -2712,6 +2713,7 @@ bool SonobusAudioProcessorEditor::loadSettingsFromFile(const File & file)
                                    true,
                                    preferredDefaultDeviceName,
                                    prefSetupOptions.get());
+        if (JUCEApplicationBase::isStandaloneApp()) tailsoncale::closeHardwareInput (*deviceManager);
     }
 
     if (!retval) {

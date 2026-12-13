@@ -68,6 +68,7 @@
 * Several outputs at once (like surround speakers) is not supported. Devices have different buffers and Bluetooth delays and are not sample-synchronised, so real surround is not realistic; "the same music in several rooms" may come later.
 
 ## Audio
+* The microphone is never opened or sent (0.6.2); only system audio capture is shared. Android shows the microphone permission because AudioPlaybackCapture is tied to it.
 * Total latency is dominated by the jitter buffer (250 ms default; 150 / 80 ms presets, set on the listening device) plus Bluetooth (~150–250 ms for A2DP); the Bluetooth part is outside TailSONcale. Lower presets can drop out on weak Wi-Fi; the buffer then grows automatically and shrinks back after 10 s without drops.
 * PCM 16-bit stereo 48 kHz ≈ 1.6 Mbit/s per stream. Over a DERP relay or mobile data choose Opus (≥128 kbps/ch).
 

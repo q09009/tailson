@@ -1382,6 +1382,7 @@ private:
     String mTsOwnPresenceJson;                    // guarded by mPresenceLock (network thread replies with it)
     String mTsSendOnlyTo;                         // guarded by mPresenceLock
     tailsoncale::TailnetStatus mTsTailnet;        // guarded by mPresenceLock
+    bool mTsSilenceHardwareInput = false;         // standalone: never send the microphone
     // discovery without `tailscale status` (Android): addresses other devices told us about, and
     // devices that answered before (saved, queried again on the next start). Guarded by mPresenceLock.
     std::map<String, double> mTsHeardOf;
