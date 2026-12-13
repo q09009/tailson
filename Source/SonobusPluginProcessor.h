@@ -27,6 +27,7 @@
 #include "tailsoncale/TailscaleStatus.h"
 #include "tailsoncale/AutoOutput.h"
 #include "tailsoncale/OutputDeviceMonitor.h"
+#include "tailsoncale/SettingsLocation.h"
 
 typedef MVerb<float> MVerbFloat;
 
@@ -664,7 +665,7 @@ public:
     void removeBlockedAddress(const String & ipaddr);
     StringArray getAllBlockedAddresses() const;
 
-    // ---- TailSONcale ----
+    // ---- TailSON ----
     // System audio capture (WASAPI loopback on Windows). Replaces the hardware input as the send source.
     bool setSystemAudioCaptureEnabled(bool enable);
     bool isSystemAudioCaptureEnabled() const { return mSysCaptureEnabled.get(); }
@@ -687,10 +688,10 @@ public:
     // disconnects them. Global on/off switch, default on.
     bool getAutoReconnectEnabled() const;
     void setAutoReconnectEnabled(bool flag);
-    // TailSONcale: desktop - closing the window keeps running in the system tray
+    // TailSON: desktop - closing the window keeps running in the system tray
     bool getCloseToTray() const;
     void setCloseToTray(bool flag);
-    // TailSONcale: UI theme, 0 = follow the system, 1 = dark, 2 = light
+    // TailSON: UI theme, 0 = follow the system, 1 = dark, 2 = light
     int getUiTheme() const;
     void setUiTheme(int theme);
     bool getAddressAutoReconnect(const String & ipaddr) const;
@@ -702,17 +703,17 @@ public:
     /** true if this peer is remembered for auto-reconnect and is not currently connected */
     bool isRemotePeerReconnecting(int index) const;
 
-    // UI mode: simple TailSONcale screen (default) or the full SonoBus mixer
+    // UI mode: simple TailSON screen (default) or the full SonoBus mixer
     bool getUseSimpleView() const;
     void setUseSimpleView(bool flag);
 
-    // TailSONcale receive (jitter) buffer chosen in the simple view, in ms. Setting it makes it the
+    // TailSON receive (jitter) buffer chosen in the simple view, in ms. Setting it makes it the
     // default for new connections and applies it to all connected devices in adaptive mode:
     // the buffer grows on dropouts and returns to this value once the network is stable again.
     float getReceiveBufferMs() const { return (float) (mBufferTime.get() * 1000.0); }
     void setReceiveBufferMs(float ms);
 
-    // ---- TailSONcale device roles (see tailsoncale/Presence.h) ----
+    // ---- TailSON device roles (see tailsoncale/Presence.h) ----
     // Exactly one device in the tailnet is the output (where you listen). Turning output on here turns
     // it off on the previous output device. A joined device shares its system audio with whichever
     // device is currently the output and follows it when the output moves. Both states are remembered.
@@ -741,7 +742,7 @@ public:
         tailsoncale::PresenceInfo info;
         bool running = false;   // answered recently
     };
-    /** devices running TailSONcale that answered our presence query (or queried us) */
+    /** devices running TailSON that answered our presence query (or queried us) */
     Array<PresenceEntry> getPresenceEntries() const;
     /** address of the device currently acting as output (empty if none known or if it is us) */
     String getCurrentOutputAddress() const;
@@ -1059,7 +1060,7 @@ private:
     Atomic<float>   mInMonPan2    {   1.0 };
     Atomic<float>   mDry    { 0.0 };
     Atomic<float>   mWet    {   1.0 };
-    Atomic<double>   mBufferTime     { 0.250 }; // TailSONcale: music-first default jitter buffer (250 ms)
+    Atomic<double>   mBufferTime     { 0.250 }; // TailSON: music-first default jitter buffer (250 ms)
     Atomic<double>   mMaxBufferTime     { 1.0 };
     Atomic<bool>   mMainSendMute    {   false };
     Atomic<bool>   mMainRecvMute    {   false };
@@ -1108,7 +1109,7 @@ private:
     Atomic<bool>   mAnythingSoloed  { false };
 
 
-    int defaultAutoNetbufMode = AutoNetBufferModeAutoFull; // TailSONcale: grow on dropouts, return to the chosen buffer once stable
+    int defaultAutoNetbufMode = AutoNetBufferModeAutoFull; // TailSON: grow on dropouts, return to the chosen buffer once stable
     
     bool mChangingDefaultAudioCodecChangesAll = false;
     bool mChangingDefaultRecvAudioCodecChangesAll = false;
@@ -1350,7 +1351,7 @@ private:
     
     File mSupportDir;
 
-    // TailSONcale
+    // TailSON
     std::unique_ptr<tailsoncale::SystemAudioCapture> mSystemCapture;
     Atomic<bool> mSysCaptureEnabled { false };
     Atomic<bool> mSysCaptureReadable { false };
@@ -1359,7 +1360,7 @@ private:
     int mSysCaptureBlockSize = 0;
     int mSysCaptureCurBlock = 0;
     void restartSystemCaptureIfNeeded(double sampleRate, int blockSize);
-    void migrateTailSONcaleNetbufDefaults();
+    void migrateTailSONNetbufDefaults();
     mutable CriticalSection mPendingApprovalLock;
     StringArray mPendingApprovals;
 

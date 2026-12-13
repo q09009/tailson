@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        // TailSONcale: own application id so it can be installed next to upstream SonoBus
+        // TailSON: own application id so it can be installed next to upstream SonoBus
         applicationId "io.github.q09009.tailsoncale"
         minSdkVersion    24
         targetSdkVersion 33
@@ -110,7 +110,7 @@ android {
         maven { url 'https://maven.google.com' }
     }
 
-    // TailSONcale: no androidx dependencies (platform APIs only)
+    // TailSON: no androidx dependencies (platform APIs only)
 
 
 }

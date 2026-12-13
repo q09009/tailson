@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - automatic output switching. Pure logic (no engine, no OS calls).
+// TailSON - automatic output switching. Pure logic (no engine, no OS calls).
 //
 // The device where headphones / earbuds get connected becomes the output (it claims output with the
 // normal presence claim, so the previous output steps down and joined devices follow). When the

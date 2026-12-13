@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale never uses a hardware input (microphone): system audio capture is the only source.
+// TailSON never uses a hardware input (microphone): system audio capture is the only source.
 // The device manager is opened output-only, also when a saved SonoBus setup still names an input.
 
 #pragma once
@@ -22,7 +22,7 @@ inline void closeHardwareInput (juce::AudioDeviceManager& dm)
         if (type->hasSeparateInputsAndOutputs()) setup.inputDeviceName = {};
 
     const auto err = dm.setAudioDeviceSetup (setup, true);
-    if (err.isNotEmpty()) DBG ("TailSONcale: closing the hardware input failed: " << err);
+    if (err.isNotEmpty()) DBG ("TailSON: closing the hardware input failed: " << err);
 }
 
 } // namespace tailsoncale

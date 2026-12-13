@@ -461,7 +461,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
             }
 
 
-            // TailSONcale: no microphone input - nothing to pick
+            // TailSON: no microphone input - nothing to pick
             if (JUCEApplicationBase::isStandaloneApp()) { minNumInputs = 0; maxNumInputs = 0; }
 
             minNumInputs  = jmin (minNumInputs,  maxNumInputs);

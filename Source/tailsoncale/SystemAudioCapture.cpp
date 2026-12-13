@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - system audio capture. See SystemAudioCapture.h
+// TailSON - system audio capture. See SystemAudioCapture.h
 
 #if defined(_WIN32)
  // This translation unit needs Windows 10 era WASAPI declarations; the rest of the app keeps WINVER=0x0601.
@@ -191,7 +191,7 @@ bool SystemAudioCapture::isSupported() { return true; }
 void SystemAudioCapture::captureThreadMain (double sampleRate)
 {
     using namespace win;
-    juce::Thread::setCurrentThreadName ("TailSONcale capture");
+    juce::Thread::setCurrentThreadName ("TailSON capture");
     CoInitializeEx (nullptr, COINIT_MULTITHREADED);
 
     juce::String err, err2;
@@ -239,7 +239,7 @@ void SystemAudioCapture::captureThreadMain (double sampleRate)
     } else {
         mode = m;
         setError (m == Mode::EndpointLoopback
-                  ? "Using endpoint loopback (" + err + "). TailSONcale's own output will be captured too - avoid playing received audio on this PC while sending."
+                  ? "Using endpoint loopback (" + err + "). TailSON's own output will be captured too - avoid playing received audio on this PC while sending."
                   : juce::String());
 
         std::vector<float> tmp;
@@ -322,7 +322,7 @@ bool SystemAudioCapture::isSupported() { return pulse::lib().ok(); }
 
 void SystemAudioCapture::captureThreadMain (double sampleRate)
 {
-    juce::Thread::setCurrentThreadName ("TailSONcale capture");
+    juce::Thread::setCurrentThreadName ("TailSON capture");
     const auto& pa = pulse::lib();
 
     const int chunkFrames = juce::jmax (64, (int) (sampleRate * 0.010)); // 10 ms reads
@@ -331,7 +331,7 @@ void SystemAudioCapture::captureThreadMain (double sampleRate)
 
     // the monitor of the default output = everything played on this computer (resampled by the server)
     int err = 0;
-    void* stream = pa.newFn (nullptr, "TailSONcale", pulse::streamRecord, "@DEFAULT_MONITOR@", "System audio capture",
+    void* stream = pa.newFn (nullptr, "TailSON", pulse::streamRecord, "@DEFAULT_MONITOR@", "System audio capture",
                              &spec, nullptr, &attr, &err);
     if (stream == nullptr) {
         setError ("PulseAudio/PipeWire capture failed: " + pa.error (err));
@@ -430,7 +430,7 @@ struct SystemAudioCapture::Impl
 
         auto activity = juce::getMainActivity();
         if (activity.get() == nullptr) {
-            state (android::failedState, "TailSONcale is not in the foreground");
+            state (android::failedState, "TailSON is not in the foreground");
             return;
         }
         juce::getEnv()->CallVoidMethod (activity.get(), juce::TailsonCaptureActivity.requestPlaybackCapture, (jint) sampleRate);
@@ -548,10 +548,10 @@ juce::String SystemAudioCapture::getLastError() const
 juce::String SystemAudioCapture::getModeDescription() const
 {
     switch (mode.load()) {
-        case Mode::ProcessLoopbackExcludeSelf: return "WASAPI process loopback (excludes TailSONcale)";
+        case Mode::ProcessLoopbackExcludeSelf: return "WASAPI process loopback (excludes TailSON)";
         case Mode::EndpointLoopback:           return "WASAPI endpoint loopback (includes own output)";
         case Mode::MonitorSource:              return "PulseAudio/PipeWire monitor of default output (includes own output)";
-        case Mode::AndroidPlaybackCapture:     return "Android playback capture (media/game audio of apps that allow it; excludes TailSONcale)";
+        case Mode::AndroidPlaybackCapture:     return "Android playback capture (media/game audio of apps that allow it; excludes TailSON)";
         default:                               return running.load() ? "starting" : "off";
     }
 }

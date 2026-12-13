@@ -110,7 +110,7 @@ public class SonoBusActivity   extends Activity
         }
     };
 
-    // TailSONcale: system audio capture consent (MediaProjection), Android 10+
+    // TailSON: system audio capture consent (MediaProjection), Android 10+
     private static final int REQUEST_PLAYBACK_CAPTURE = 0x7a5c;
     private boolean captureConsentPending = false;
     private boolean captureWanted = false;

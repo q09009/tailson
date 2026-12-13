@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set the TailSONcale version everywhere it is hard-coded.
+"""Set the TailSON version everywhere it is hard-coded.
 
 Usage:  python scripts/set_version.py 0.4.0
         python scripts/set_version.py --check

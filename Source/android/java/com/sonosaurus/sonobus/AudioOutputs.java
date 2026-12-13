@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - tells the native code whether headphones / earbuds are connected (polled every ~2 s).
+// TailSON - tells the native code whether headphones / earbuds are connected (polled every ~2 s).
 // Uses AudioManager.getDevices(), which needs no permission.
 
 package com.sonosaurus.sonobus;

@@ -114,7 +114,7 @@ public:
         if (preferredSetupOptions != nullptr)
             options.reset (new AudioDeviceManager::AudioDeviceSetup (*preferredSetupOptions));
 
-        // TailSONcale: the microphone is never opened (system audio capture asks for its own permission)
+        // TailSON: the microphone is never opened (system audio capture asks for its own permission)
         ignoreUnused (inChannels);
         auto audioInputRequired = false;
 
@@ -989,7 +989,7 @@ public:
     }
 
     //==============================================================================
-    /** TailSONcale: return true if the close was handled (e.g. hidden to the system tray) */
+    /** TailSON: return true if the close was handled (e.g. hidden to the system tray) */
     std::function<bool()> onCloseRequested;
 
     void closeButtonPressed() override

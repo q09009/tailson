@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale - what this device is playing to right now (headphones or not).
+// TailSON - what this device is playing to right now (headphones or not).
 //
 // Windows: the default playback device (MMDevice API). It counts as headphones when it is a
 //          Bluetooth device or reports the Headphones / Headset form factor. USB DACs that report

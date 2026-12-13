@@ -10,7 +10,7 @@ static constexpr int tailsoncalePort = 11000;
 
 TailnetView::TailnetView (SonobusAudioProcessor& p, bool embedded_) : processor (p), embedded (embedded_)
 {
-    titleLabel.setText ("TailSONcale", juce::dontSendNotification);
+    titleLabel.setText ("TailSON", juce::dontSendNotification);
     titleLabel.setFont (juce::Font (18.0f, juce::Font::bold));
     addAndMakeVisible (titleLabel);
 

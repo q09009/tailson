@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later
-// TailSONcale unit tests + optional hardware smoke test.
-//   TailSONcaleTests                 -> unit tests (no audio hardware, no network)
-//   TailSONcaleTests --capture-smoke -> starts real system audio capture for 3 s and reports
+// TailSON unit tests + optional hardware smoke test.
+//   TailSONTests                 -> unit tests (no audio hardware, no network)
+//   TailSONTests --capture-smoke -> starts real system audio capture for 3 s and reports
 //                                       (add --expect-signal to fail when only silence was captured)
 
 #include <JuceHeader.h>
@@ -19,7 +19,7 @@ using namespace tailsoncale;
 class CaptureFifoTests : public juce::UnitTest
 {
 public:
-    CaptureFifoTests() : juce::UnitTest ("CaptureFifo", "TailSONcale") {}
+    CaptureFifoTests() : juce::UnitTest ("CaptureFifo", "TailSON") {}
 
     void runTest() override
     {
@@ -106,7 +106,7 @@ public:
 class TailscaleStatusTests : public juce::UnitTest
 {
 public:
-    TailscaleStatusTests() : juce::UnitTest ("TailscaleStatus", "TailSONcale") {}
+    TailscaleStatusTests() : juce::UnitTest ("TailscaleStatus", "TailSON") {}
 
     void runTest() override
     {
@@ -171,7 +171,7 @@ public:
 class ReconnectPolicyTests : public juce::UnitTest
 {
 public:
-    ReconnectPolicyTests() : juce::UnitTest ("ReconnectPolicy", "TailSONcale") {}
+    ReconnectPolicyTests() : juce::UnitTest ("ReconnectPolicy", "TailSON") {}
 
     using P = tailsoncale::ReconnectPolicy;
     using A = P::Action;
@@ -288,7 +288,7 @@ public:
 class PresenceTests : public juce::UnitTest
 {
 public:
-    PresenceTests() : juce::UnitTest ("Presence", "TailSONcale") {}
+    PresenceTests() : juce::UnitTest ("Presence", "TailSON") {}
 
     static PresenceInfo output (const char* name, juce::int64 dev, juce::int64 t)
     {
@@ -405,7 +405,7 @@ public:
 class LaunchAtLoginTests : public juce::UnitTest
 {
 public:
-    LaunchAtLoginTests() : juce::UnitTest ("LaunchAtLogin", "TailSONcale") {}
+    LaunchAtLoginTests() : juce::UnitTest ("LaunchAtLogin", "TailSON") {}
 
     void runTest() override
     {
@@ -415,7 +415,7 @@ public:
         expect (LaunchAtLogin::isSupported());
 
         // touches the real per-user Run key, so always restore what was there
-        const juce::String key ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\TailSONcale");
+        const juce::String key ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\TailSON");
         const bool had = juce::WindowsRegistry::valueExists (key);
         const auto previous = juce::WindowsRegistry::getValue (key);
 
@@ -428,7 +428,7 @@ public:
         expect (cmd.contains (juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName()));
 
         beginTest ("stale path is refreshed");
-        juce::WindowsRegistry::setValue (key, juce::String ("\"C:\\old\\TailSONcale.exe\" --tray"));
+        juce::WindowsRegistry::setValue (key, juce::String ("\"C:\\old\\TailSON.exe\" --tray"));
         LaunchAtLogin::refreshPathIfEnabled();
         expectEquals (juce::WindowsRegistry::getValue (key), cmd);
 
@@ -447,7 +447,7 @@ public:
 class AutoOutputTests : public juce::UnitTest
 {
 public:
-    AutoOutputTests() : juce::UnitTest ("AutoOutput", "TailSONcale") {}
+    AutoOutputTests() : juce::UnitTest ("AutoOutput", "TailSON") {}
 
     void runTest() override
     {
@@ -557,7 +557,7 @@ int main (int argc, char** argv)
         void logMessage (const juce::String& m) override { std::printf ("%s\n", m.toRawUTF8()); }
     } runner;
     runner.setAssertOnFailure (false);
-    runner.runTestsInCategory ("TailSONcale");
+    runner.runTestsInCategory ("TailSON");
     int failures = 0;
     int passes = 0;
     for (int i = 0; i < runner.getNumResults(); ++i) {

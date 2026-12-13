@@ -296,7 +296,7 @@ private:
     
     std::unique_ptr<TextButton> mPatchbayButton;
     std::unique_ptr<SonoDrawableButton> mSettingsButton;
-    // TailSONcale: simple main screen overlay; mTailnetButton switches back to it from the full mixer
+    // TailSON: simple main screen overlay; mTailnetButton switches back to it from the full mixer
     std::unique_ptr<TextButton> mTailnetButton;
     std::unique_ptr<tailsoncale::SimpleMainView> mSimpleView;
     void setSimpleViewMode(bool simple);

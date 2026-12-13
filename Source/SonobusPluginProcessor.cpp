@@ -319,8 +319,8 @@ struct SonobusAudioProcessor::RemotePeer {
     int64_t lastDropCount = 0;
     double lastNetBufDecrTime = 0;
     float netBufAutoBaseline = 0.0f;
-    float tsBufferFloorMs = 0.0f; // TailSONcale: the buffer the user chose; auto-decrease never goes below it
-    // TailSONcale auto-reconnect: liveness (SonoBus ping answers) and session state
+    float tsBufferFloorMs = 0.0f; // TailSON: the buffer the user chose; auto-decrease never goes below it
+    // TailSON auto-reconnect: liveness (SonoBus ping answers) and session state
     std::atomic<double> tsLastHeardMs { 0.0 };
     std::atomic<uint32_t> tsResumeCount { 0 };
     std::atomic<bool> tsSessionUp { false };
@@ -744,8 +744,9 @@ mState (*this, &mUndoManager, "SonoBusAoO",
    
     
     // use this to match our main app support dir
+    tailsoncale::migrateSettingsFolder();
     PropertiesFile::Options options;
-    options.applicationName     = "SonoBus";
+    options.applicationName     = tailsoncale::settingsAppName();
     options.filenameSuffix      = ".xml";
     options.osxLibrarySubFolder = "Application Support/SonoBus";
    #if JUCE_LINUX
@@ -841,7 +842,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     // audio setup
     mFormatManager.registerBasicFormats();    
     
-    // TailSONcale: standalone uses a fixed well-known UDP port so devices can be added by
+    // TailSON: standalone uses a fixed well-known UDP port so devices can be added by
     // Tailscale IP / MagicDNS name alone (default 11000, changeable in settings).
     if (JUCEApplicationBase::isStandaloneApp() && mUseSpecificUdpPort == 0) {
         mUseSpecificUdpPort = DEFAULT_UDP_PORT;
@@ -856,7 +857,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     
     loadGlobalState();
 
-    // TailSONcale
+    // TailSON
     mSystemCapture = std::make_unique<tailsoncale::SystemAudioCapture>();
     if (!isplugin && tailsoncale::SystemAudioCapture::isSupported() && (bool) mGlobalState.getProperty("tsSystemCapture", false)) {
         mSysCaptureEnabled = true; // actually started in prepareToPlay
@@ -876,7 +877,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
         if (tailsoncale::TailscaleStatus::findCli().isNotEmpty()) {
             // `tailscale status` every 15 s for the device list (CLI not available on mobile)
             struct StatusThread : public Thread {
-                explicit StatusThread(SonobusAudioProcessor & p) : Thread("TailSONcale status"), proc(p) {}
+                explicit StatusThread(SonobusAudioProcessor & p) : Thread("TailSON status"), proc(p) {}
                 void run() override {
                     while (!threadShouldExit()) {
                         auto st = tailsoncale::TailscaleStatus::query();
@@ -1405,7 +1406,7 @@ void SonobusAudioProcessor::initFormats()
     mAudioFormats.add(AudioCodecFormatInfo(4));
     //mAudioFormats.add(AudioCodecFormatInfo(CodecPCM, 8)); // insanity!
 
-    mDefaultAudioFormatIndex = 8; // TailSONcale: PCM 16-bit lossless by default (Opus 96-256 kbps/ch selectable)
+    mDefaultAudioFormatIndex = 8; // TailSON: PCM 16-bit lossless by default (Opus 96-256 kbps/ch selectable)
 }
 
 int SonobusAudioProcessor::findFormatIndex(SonobusAudioProcessor::AudioCodecFormatCodec codec, int bitrate, int bitdepth)
@@ -2517,7 +2518,7 @@ void SonobusAudioProcessor::doReceiveData()
 #define SONOBUS_MSG_SUGGEST_GROUP_LEN 14
 #define SONOBUS_FULLMSG_SUGGEST_GROUP SONOBUS_MSG_DOMAIN SONOBUS_MSG_SUGGEST_GROUP
 
-// TailSONcale presence query / reply, arg: s:json (tailsoncale::PresenceInfo). Unknown to upstream SonoBus (ignored there).
+// TailSON presence query / reply, arg: s:json (tailsoncale::PresenceInfo). Unknown to upstream SonoBus (ignored there).
 #define SONOBUS_MSG_TSQUERY "/tsq"
 #define SONOBUS_MSG_TSQUERY_LEN 4
 #define SONOBUS_FULLMSG_TSQUERY SONOBUS_MSG_DOMAIN SONOBUS_MSG_TSQUERY
@@ -2898,7 +2899,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             }
         }
         else if (type == SONOBUS_MSGTYPE_TSQUERY || type == SONOBUS_MSGTYPE_TSREPLY) {
-            // TailSONcale presence, arg: s:json
+            // TailSON presence, arg: s:json
             if (message.ArgumentCount() >= 1) {
                 auto it = message.ArgumentsBegin();
                 auto json = String(CharPointer_UTF8(it->AsString()));
@@ -3599,7 +3600,7 @@ int32_t SonobusAudioProcessor::handleSourceEvents(const aoo_event ** events, int
                         // we already have a peer for this, interesting
                         DBG("Already had remote peer for " <<   es->ipaddr << ":" << es->port << "  ourId: " << peer->ourId);
                     } else if (!mIsConnectedToServer) {
-                        // TailSONcale: do not trust every tailnet device - require approval
+                        // TailSON: do not trust every tailnet device - require approval
                         if (getRequireDeviceApproval() && !isAddressApproved(es->ipaddr)) {
                             {
                                 const ScopedLock pl (mPendingApprovalLock);
@@ -4801,7 +4802,7 @@ bool SonobusAudioProcessor::removeRemotePeer(int index, bool sendblock)
         }
     }
 
-    // TailSONcale: the user removed this device - stop reconnecting to it
+    // TailSON: the user removed this device - stop reconnecting to it
     if (removedAddr.isNotEmpty()) setAddressAutoReconnect(removedAddr, false);
     
     return ret;
@@ -6201,7 +6202,7 @@ SonobusAudioProcessor::RemotePeer * SonobusAudioProcessor::doAddRemotePeerIfNece
 
         retpeer->sendAllow = !mMainSendMute.get();
         if (mTsRestrictSend.get()) {
-            // TailSONcale roles: only the current output device gets our audio
+            // TailSON roles: only the current output device gets our audio
             const ScopedLock pl (mPresenceLock);
             const auto addr = endpoint->ipaddr.startsWithIgnoreCase("::ffff:") ? endpoint->ipaddr.substring(7) : endpoint->ipaddr;
             if (mTsSendOnlyTo.isEmpty() || addr != mTsSendOnlyTo) retpeer->sendAllow = false;
@@ -6328,7 +6329,7 @@ bool SonobusAudioProcessor::findAndLoadCacheForPeer(RemotePeer * retpeer)
     
     if (found != mPeerStateCacheMap.end()) {
         const PeerStateCache & cache = found->second;
-        // TailSONcale: do not restore the cached jitter buffer / mode. An auto-grown buffer from a
+        // TailSON: do not restore the cached jitter buffer / mode. An auto-grown buffer from a
         // past session would otherwise come back on every reconnect and latency only ever grows.
         // New connections start from the receive buffer chosen in the simple view.
         retpeer->formatIndex = cache.sendFormat;
@@ -7585,7 +7586,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     uint64_t t = aoo_osctime_get();
 
-    // TailSONcale: system audio capture is the only source. The hardware input (microphone) is never
+    // TailSON: system audio capture is the only source. The hardware input (microphone) is never
     // sent: the standalone app does not open it, and anything that arrives here anyway is silenced.
     if (mSysCaptureEnabled.get() || mTsSilenceHardwareInput) {
         if (mSysCaptureEnabled.get() && mSysCaptureReadable.get() && mSysCaptureBuffer.getNumSamples() >= numSamples && buffer.getNumChannels() >= 1) {
@@ -8932,7 +8933,7 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
         // don't recover main solo
         mState.getParameter(paramMainMonitorSolo)->setValueNotifyingHost(0.0f);
 
-        migrateTailSONcaleNetbufDefaults();
+        migrateTailSONNetbufDefaults();
         
         if (mFreshInit) {
             // only do initial auto reconnect on the first state restore
@@ -9928,7 +9929,7 @@ AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 }
 
 
-// ===================== TailSONcale additions =====================
+// ===================== TailSON additions =====================
 
 static const Identifier tsApprovedAddressesKey ("TailSONcaleApproved");
 static const Identifier tsRequireApprovalKey ("tsRequireApproval");
@@ -10209,11 +10210,11 @@ void SonobusAudioProcessor::tsAutoReconnectTick()
 
         switch (mReconnectPolicy.update(s.addr, s.obs, now)) {
             case tailsoncale::ReconnectPolicy::Action::Invite:
-                DBG("TailSONcale auto-reconnect: inviting " << s.addr);
+                DBG("TailSON auto-reconnect: inviting " << s.addr);
                 connectRemotePeer(s.rawAddr.isNotEmpty() ? s.rawAddr : s.addr, s.port > 0 ? s.port : DEFAULT_UDP_PORT);
                 break;
             case tailsoncale::ReconnectPolicy::Action::Disconnect:
-                DBG("TailSONcale auto-reconnect: dropping stale session with " << s.addr);
+                DBG("TailSON auto-reconnect: dropping stale session with " << s.addr);
                 disconnectRemotePeer(s.index);
                 break;
             case tailsoncale::ReconnectPolicy::Action::None:
@@ -10271,7 +10272,7 @@ void SonobusAudioProcessor::setReceiveBufferMs(float ms)
 
 static const Identifier tsNetbufMigratedKey ("tsAdaptiveNetbuf");
 
-void SonobusAudioProcessor::migrateTailSONcaleNetbufDefaults()
+void SonobusAudioProcessor::migrateTailSONNetbufDefaults()
 {
     // builds before this one saved "Auto Up" (grow only) as the default buffer mode
     if ((bool) mGlobalState.getProperty(tsNetbufMigratedKey, false)) return;
@@ -10282,7 +10283,7 @@ void SonobusAudioProcessor::migrateTailSONcaleNetbufDefaults()
 }
 
 
-// ---- TailSONcale device roles / presence ----
+// ---- TailSON device roles / presence ----
 
 static const Identifier tsDeviceIdKey ("tsDeviceId");
 static const Identifier tsIsOutputKey ("tsIsOutput");
@@ -10409,18 +10410,18 @@ void SonobusAudioProcessor::tsPollLocalOutput()
     switch (action) {
         case tailsoncale::AutoOutputAction::ClaimOutput:
         {
-            DBG("TailSONcale: headphones connected - becoming the output");
+            DBG("TailSON: headphones connected - becoming the output");
             const auto keep = mTsAutoOut;   // setOutputDevice() leaves 'joined' first
             setOutputDevice(true);
             mTsAutoOut = keep;
             break;
         }
         case tailsoncale::AutoOutputAction::ReleaseOutput:
-            DBG("TailSONcale: headphones gone - no longer the output");
+            DBG("TailSON: headphones gone - no longer the output");
             setOutputDevice(false);
             break;
         case tailsoncale::AutoOutputAction::ReleaseOutputAndRejoin:
-            DBG("TailSONcale: headphones gone - sharing again");
+            DBG("TailSON: headphones gone - sharing again");
             setOutputDevice(false);
             setJoined(true);
             break;
@@ -10563,7 +10564,7 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     const ScopedLock pl (mPresenceLock);
     const auto newest = mPresenceTable.newestClaim();
     p.newestClaim = p.claim.newerThan(newest) ? p.claim : newest;
-    // tell the others which TailSONcale devices we hear from, so devices without the tailscale CLI find each other
+    // tell the others which TailSON devices we hear from, so devices without the tailscale CLI find each other
     const double nowMs = Time::getMillisecondCounterHiRes();
     for (const auto & a : mPresenceTable.addresses())
         if (mPresenceTable.isRunning(a, nowMs) && p.peers.size() < tailsoncale::PresenceInfo::maxPeers) p.peers.add(a);
@@ -10673,7 +10674,7 @@ void SonobusAudioProcessor::tsRolesTick()
             newest = mPresenceTable.newestClaim();
         }
         if (tailsoncale::shouldStepDown(tsOwnClaim(), newest)) {
-            DBG("TailSONcale: another device became the output - stepping down");
+            DBG("TailSON: another device became the output - stepping down");
             const bool rejoin = tailsoncale::autoOutputSteppedDown(mTsAutoOut);
             setOutputDevice(false);
             // it was sharing its audio before the headphones made it the output: share again,
@@ -10701,7 +10702,7 @@ void SonobusAudioProcessor::tsRolesTick()
         d = tailsoncale::decideJoin(isJoined(), isOutputDevice(), getJoinTarget(), mPresenceTable, now);
     }
     if (d.kind == tailsoncale::JoinDecision::Kind::Switch) {
-        DBG("TailSONcale: sending to output " << d.target);
+        DBG("TailSON: sending to output " << d.target);
         tsLeaveJoinTarget();
         mGlobalState.setProperty(tsJoinTargetKey, d.target, nullptr);
         storeGlobalState();

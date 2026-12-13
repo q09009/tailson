@@ -24,10 +24,10 @@ jobs:
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build app and tests
-        run: cmake --build build --config Release --target SonoBus_Standalone TailSONcaleTests -j "$(nproc)"
+        run: cmake --build build --config Release --target SonoBus_Standalone TailSONTests -j "$(nproc)"
 
       - name: Unit tests
-        run: ./build/TailSONcaleTests_artefacts/Release/TailSONcaleTests
+        run: ./build/TailSONTests_artefacts/Release/TailSONTests
 
       - name: System audio capture smoke test (PulseAudio null sink + sine tone)
         run: |
@@ -35,9 +35,9 @@ jobs:
           pactl load-module module-null-sink sink_name=ci_out
           pactl set-default-sink ci_out
           pactl load-module module-sine sink=ci_out frequency=440
-          ./build/TailSONcaleTests_artefacts/Release/TailSONcaleTests --capture-smoke --expect-signal
+          ./build/TailSONTests_artefacts/Release/TailSONTests --capture-smoke --expect-signal
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tailsoncale-linux-x86_64
-          path: build/SonoBus_artefacts/Release/Standalone/tailsoncale
+          name: tailson-linux-x86_64
+          path: build/SonoBus_artefacts/Release/Standalone/tailson
