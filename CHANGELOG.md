@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+* Linux: with a Korean, Japanese or Chinese system language no text was drawn at all (no font was found for the placeholder sans-serif name). These languages now use the bundled Go Noto Kurrent font.
+
 ### Docs
 * The official YouTube app is not blocked: the silent one was a patched build (ReVanced Extended) whose manifest ends up without the capture-allowed flag (checked over adb). Known limitations, testing notes and the Android "silent" hint no longer name the YouTube app.
 

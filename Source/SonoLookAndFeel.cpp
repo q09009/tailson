@@ -188,6 +188,13 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
         
         String slang = lang.initialSectionNotContaining("_").toLowerCase();
 
+#if JUCE_LINUX || JUCE_BSD
+        // TailSON: the CJK branches below only name system fonts for mac/windows; on Linux they would
+        // pass the "<Sans-Serif>" placeholder straight to FreeType, which finds no face and draws nothing.
+        if (slang.startsWith("ja") || slang.startsWith("ko") || slang.startsWith("zh"))
+            return Typeface::createSystemTypefaceFor (BinaryData::GoNotoKurrentRegular_ttf, BinaryData::GoNotoKurrentRegular_ttfSize);
+#endif
+
         if (!mUseUniversalFont)
         {
             if (slang.startsWith("ja")) {
