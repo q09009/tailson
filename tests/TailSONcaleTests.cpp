@@ -10,6 +10,7 @@
 #include "../Source/tailsoncale/SystemAudioCapture.h"
 #include "../Source/tailsoncale/AutoReconnect.h"
 #include "../Source/tailsoncale/Presence.h"
+#include "../Source/tailsoncale/DesktopIntegration.h"
 
 using namespace tailsoncale;
 
@@ -382,10 +383,53 @@ public:
     }
 };
 
+class LaunchAtLoginTests : public juce::UnitTest
+{
+public:
+    LaunchAtLoginTests() : juce::UnitTest ("LaunchAtLogin", "TailSONcale") {}
+
+    void runTest() override
+    {
+        using tailsoncale::LaunchAtLogin;
+        beginTest ("support matches platform");
+       #if JUCE_WINDOWS
+        expect (LaunchAtLogin::isSupported());
+
+        // touches the real per-user Run key, so always restore what was there
+        const juce::String key ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\TailSONcale");
+        const bool had = juce::WindowsRegistry::valueExists (key);
+        const auto previous = juce::WindowsRegistry::getValue (key);
+
+        beginTest ("enable writes a quoted exe path with the tray argument");
+        expect (LaunchAtLogin::setEnabled (true));
+        expect (LaunchAtLogin::isEnabled());
+        const auto cmd = juce::WindowsRegistry::getValue (key);
+        expect (cmd.startsWithChar ('"'));
+        expect (cmd.endsWith (juce::String ("\" ") + LaunchAtLogin::trayArgument));
+        expect (cmd.contains (juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName()));
+
+        beginTest ("stale path is refreshed");
+        juce::WindowsRegistry::setValue (key, juce::String ("\"C:\\old\\TailSONcale.exe\" --tray"));
+        LaunchAtLogin::refreshPathIfEnabled();
+        expectEquals (juce::WindowsRegistry::getValue (key), cmd);
+
+        beginTest ("disable removes the entry");
+        expect (LaunchAtLogin::setEnabled (false));
+        expect (! LaunchAtLogin::isEnabled());
+
+        if (had) juce::WindowsRegistry::setValue (key, previous);
+       #else
+        expect (! LaunchAtLogin::isSupported());
+        expect (! LaunchAtLogin::isEnabled());
+       #endif
+    }
+};
+
 static CaptureFifoTests captureFifoTests;
 static TailscaleStatusTests tailscaleStatusTests;
 static ReconnectPolicyTests reconnectPolicyTests;
 static PresenceTests presenceTests;
+static LaunchAtLoginTests launchAtLoginTests;
 
 static int captureSmoke (bool expectSignal)
 {

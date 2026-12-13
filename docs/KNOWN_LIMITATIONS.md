@@ -63,7 +63,8 @@
 ## UI
 * The simple main screen (default) is an overlay on top of the SonoBus editor; **Settings → Advanced** shows the full SonoBus UI, **Simple view** returns. The choice is remembered. The hidden SonoBus UI still runs its update timers underneath (small CPU cost).
 * Dark theme only; no light theme / toggle yet. A statistics screen is not done — **Settings → Audio settings** opens the SonoBus audio settings panel.
-* System tray, start with Windows, close-to-background: Phase 2.
+* System tray, close-to-tray and *Start with Windows* are **Windows only**. On Linux closing the window quits the app (no tray yet); on Android the foreground service keeps audio running. Quit from the tray icon menu on Windows.
+* Several senders are summed by the SonoBus mixer without an extra limiter; very loud sources at once may clip. Turn one down per device.
 
 ## Testing gaps
-See `docs/TESTING.md` — the Windows→Android→Galaxy Buds path was verified by the user on real hardware (works, ~700 ms end-to-end latency). Long-run, screen-off, multi-sender and network-change tests are still open.
+See `docs/TESTING.md` — the Windows→Android→Galaxy Buds path was verified by the user on real hardware (works; first ~700 ms, much lower after the latency changes, no new number measured). Long-run, screen-off, multi-sender and network-change tests are still open.

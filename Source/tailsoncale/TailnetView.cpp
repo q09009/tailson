@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later
 #include "TailnetView.h"
 #include "../SonobusPluginProcessor.h"
+#include "DesktopIntegration.h"
 
 namespace tailsoncale {
 
@@ -39,6 +40,21 @@ TailnetView::TailnetView (SonobusAudioProcessor& p, bool embedded_) : processor 
     autoReconnectToggle.setTooltip (TRANS ("Devices you connected keep being reconnected until you disconnect them"));
     autoReconnectToggle.onClick = [this] { processor.setAutoReconnectEnabled (autoReconnectToggle.getToggleState()); };
     addAndMakeVisible (autoReconnectToggle);
+
+    if (LaunchAtLogin::isSupported() && ::juce::JUCEApplicationBase::isStandaloneApp())
+    {
+        closeToTrayToggle.setToggleState (processor.getCloseToTray(), juce::dontSendNotification);
+        closeToTrayToggle.setTooltip (TRANS ("Audio keeps flowing while the window is closed. Quit from the tray icon menu."));
+        closeToTrayToggle.onClick = [this] { processor.setCloseToTray (closeToTrayToggle.getToggleState()); };
+        addAndMakeVisible (closeToTrayToggle);
+
+        launchAtLoginToggle.setToggleState (LaunchAtLogin::isEnabled(), juce::dontSendNotification);
+        launchAtLoginToggle.onClick = [this] {
+            LaunchAtLogin::setEnabled (launchAtLoginToggle.getToggleState());
+            launchAtLoginToggle.setToggleState (LaunchAtLogin::isEnabled(), juce::dontSendNotification);
+        };
+        addAndMakeVisible (launchAtLoginToggle);
+    }
 
     addLabel.setText (TRANS ("Add device (Tailscale IP or MagicDNS name):"), juce::dontSendNotification);
     addAndMakeVisible (addLabel);
@@ -112,6 +128,11 @@ void TailnetView::resized()
     }
     approvalToggle.setBounds (r.removeFromTop (26));
     autoReconnectToggle.setBounds (r.removeFromTop (26));
+    if (closeToTrayToggle.isVisible())
+    {
+        closeToTrayToggle.setBounds (r.removeFromTop (26));
+        launchAtLoginToggle.setBounds (r.removeFromTop (26));
+    }
     r.removeFromTop (6);
     addLabel.setBounds (r.removeFromTop (20));
     auto addRow = r.removeFromTop (28);

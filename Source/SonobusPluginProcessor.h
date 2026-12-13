@@ -685,6 +685,9 @@ public:
     // disconnects them. Global on/off switch, default on.
     bool getAutoReconnectEnabled() const;
     void setAutoReconnectEnabled(bool flag);
+    // TailSONcale: desktop - closing the window keeps running in the system tray
+    bool getCloseToTray() const;
+    void setCloseToTray(bool flag);
     bool getAddressAutoReconnect(const String & ipaddr) const;
     void setAddressAutoReconnect(const String & ipaddr, bool flag);
     /** true while the peer's audio session is established (not just an invite sent) */

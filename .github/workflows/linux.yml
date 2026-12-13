@@ -40,4 +40,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tailsoncale-linux-x86_64
-          path: build/SonoBus_artefacts/Release/Standalone/sonobus
+          path: build/SonoBus_artefacts/Release/Standalone/tailsoncale

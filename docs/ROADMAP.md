@@ -9,7 +9,7 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 
 ## Phase 1 — MVP
 * ✅ Windows system audio capture (WASAPI process loopback, feedback-safe)
-* ✅ Windows → Android transfer — verified by the user on a real phone (no artifacts; ~700 ms latency, to be tuned)
+* ✅ Windows → Android transfer — verified by the user on a real phone (no artifacts; first ~700 ms, later lowered — see below)
 * ✅ Direct connect by Tailscale IP / MagicDNS name, fixed port 11000
 * ✅ Android Bluetooth output — via OS default routing; verified with Galaxy Buds
 * ✅ PCM 16-bit default, Opus selectable
@@ -19,11 +19,11 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * ✅ Latency: ~700 ms analysed — capture queue fixed (−85 ms), buffer no longer only grows, Delay presets added; the user confirmed on real hardware that latency is much lower (no new number measured)
 
 ## Phase 2 — Multi-device
-* 🟡 multiple senders + mixing (engine supports it; not tested)
-* 🟡 auto-reconnect to connected devices after sleep / app restart / network outage (implemented, unit-tested; not yet tested on real devices)
-* ⬜ Windows tray, start with Windows, close to tray
+* 🟡 multiple senders + mixing (SonoBus engine mixes per-peer streams with per-device volume/mute; manual procedure in `docs/TESTING.md`; not tested with 2+ real senders)
+* 🟡 auto-reconnect to connected devices after sleep / app restart / network outage (implemented, unit-tested; in daily use by the user, sleep/resume not explicitly tested)
+* ✅ Windows tray icon, close to tray, start with Windows (`--tray`), single instance (smoke-tested on Windows; real logon autostart not tested)
 * ✅ Android: system audio capture (MediaProjection + AudioPlaybackCapture, Android 10+) — verified on a real phone; apps that block capture (YouTube app, Minecraft) stay silent
-* ⬜ rename product/binary to TailSONcale, own icons, ~~disable upstream auto-updater~~ (done in 0.4.0)
+* ✅ product/binary renamed to TailSONcale (`TailSONcale.exe`, Linux `tailsoncale`, Android label), own icon, upstream auto-updater disabled (0.4.0). Settings stay in the old `SonoBus` folder so nothing is lost
 
 ## Phase 3 — Automation
 * ⬜ playback detection → send only when audio is present (capture already reports silence)
@@ -39,6 +39,6 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * ⬜ macOS (ScreenCaptureKit audio, 13+), iOS receive-only, Linux packaging (AppImage/.deb)
 
 ## UI redesign (cross-phase)
-* 🟡 role-based main screen — done: this-device card (output toggle / Join), tailnet device list with roles, volume/mute for joined devices, one-time approval popup, Settings page (Tailnet panel, Audio settings, Advanced). Not tested on real devices yet
+* ✅ role-based main screen — this-device card (output toggle / Join), tailnet device list with roles, volume/mute for joined devices, one-time approval popup, Settings page. In use by the user on Windows + Android
 * ⬜ settings + statistics screens using real per-peer stats (settings currently reuse the SonoBus audio settings panel)
 * ⬜ light theme / theme toggle

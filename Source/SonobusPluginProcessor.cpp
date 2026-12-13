@@ -10060,6 +10060,7 @@ String SonobusAudioProcessor::getApprovedAddressLabel(const String & ipaddr_) co
 
 static const Identifier tsSimpleViewKey ("tsSimpleView");
 static const Identifier tsAutoReconnectKey ("tsAutoReconnect");
+static const Identifier tsCloseToTrayKey ("tsCloseToTray");
 static const Identifier tsAddressAutoKey ("auto");
 
 bool SonobusAudioProcessor::getAutoReconnectEnabled() const
@@ -10204,6 +10205,17 @@ void SonobusAudioProcessor::tsAutoReconnectTick()
                 break;
         }
     }
+}
+
+bool SonobusAudioProcessor::getCloseToTray() const
+{
+    return (bool) mGlobalState.getProperty(tsCloseToTrayKey, true);
+}
+
+void SonobusAudioProcessor::setCloseToTray(bool flag)
+{
+    mGlobalState.setProperty(tsCloseToTrayKey, flag, nullptr);
+    storeGlobalState();
 }
 
 bool SonobusAudioProcessor::getUseSimpleView() const

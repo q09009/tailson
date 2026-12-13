@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] — Tray, autostart, TailSONcale name (2026-12-13)
+
+### Added
+* Windows: system tray icon (left click opens the window, right click → Open / Quit). Closing the window keeps TailSONcale running in the tray (Settings toggle, on by default); a one-time hint says how to quit.
+* Windows: *Start with Windows (in the tray)* toggle in Settings (per-user `Run` registry entry, no admin rights). The app starts hidden with `--tray`.
+* Windows: only one copy runs; starting it again brings the running window to the front.
+* Manual multi-sender test procedure in `docs/TESTING.md`.
+
+### Changed
+* The program is now called TailSONcale everywhere: `TailSONcale.exe` on Windows, `tailsoncale` on Linux, plugin/app name. Existing settings are kept (same settings folder).
 ## [0.4.1] — Android capture hint (2026-12-13)
 
 ### Changed

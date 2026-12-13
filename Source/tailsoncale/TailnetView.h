@@ -45,6 +45,8 @@ private:
     ::juce::ToggleButton captureToggle { TRANS ("Share this computer's system audio") };
     ::juce::ToggleButton approvalToggle { TRANS ("Only accept approved devices") };
     ::juce::ToggleButton autoReconnectToggle { TRANS ("Reconnect automatically (sleep, restart, network change)") };
+    ::juce::ToggleButton closeToTrayToggle { TRANS ("Keep running in the system tray when the window is closed") };
+    ::juce::ToggleButton launchAtLoginToggle { TRANS ("Start with Windows (in the tray)") };
     ::juce::TextButton refreshButton { TRANS ("Refresh") };
     ::juce::TextEditor addressEditor;
     ::juce::TextButton addButton { TRANS ("Connect") };

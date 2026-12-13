@@ -11,6 +11,8 @@ python scripts/set_version.py --check    # show current values
 
 The script edits the root `CMakeLists.txt`, `mobile/SonoBusMobile.jucer`, the Android manifest and `app/CMakeLists.txt`, and `mobile/JuceLibraryCode/*.h`. Android `versionCode` = major×10000 + minor×100 + patch (0.4.1 → 401), so it always increases; it must stay above 86 (the SonoBus value used before 0.4.0). Add a matching `CHANGELOG.md` entry.
 
+Windows: JUCE does not rewrite `build\SonoBus_artefacts\JuceLibraryCode\SonoBus_resources.rc` on a version change, so the exe keeps the old file version. Delete that file and run `cmake build` before building.
+
 ## Windows (x64)
 
 Requirements: Visual Studio 2022 or 2026 (Desktop C++ workload), CMake ≥ 3.22, Windows SDK 10.0.19041+.
@@ -26,7 +28,7 @@ cmake --build build --config Release --target SonoBus_Standalone --parallel
 cmake --build build --config Release --target TailSONcaleTests --parallel
 ```
 
-Output: `build\SonoBus_artefacts\Release\Standalone\SonoBus.exe` (product rename is pending, see ROADMAP), tests: `build\TailSONcaleTests_artefacts\Release\TailSONcaleTests.exe`.
+Output: `build\SonoBus_artefacts\Release\Standalone\TailSONcale.exe` (CMake target names stay `SonoBus_*` to ease upstream merges), tests: `build\TailSONcaleTests_artefacts\Release\TailSONcaleTests.exe`.
 
 ASIO: optional. Put the Steinberg ASIO SDK at `..\asiosdk` (next to this repo) to enable it; otherwise WASAPI only. TailSONcale needs only WASAPI.
 
@@ -41,12 +43,12 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target SonoBus_Standalone TailSONcaleTests -j"$(nproc)"
 ./build/TailSONcaleTests_artefacts/Release/TailSONcaleTests            # unit tests
 ./build/TailSONcaleTests_artefacts/Release/TailSONcaleTests --capture-smoke   # play something first
-./build/SonoBus_artefacts/Release/Standalone/sonobus
+./build/SonoBus_artefacts/Release/Standalone/tailsoncale
 ```
 
 System audio capture needs PulseAudio or PipeWire with `pipewire-pulse` at run time (`libpulse0`, installed on desktop distros). No libpulse headers are needed to build. Install Tailscale (`/usr/bin/tailscale`) for the device list.
 
-CI: `.github/workflows/linux.yml` builds on Ubuntu 24.04, runs the unit tests and a capture test against a headless PulseAudio null sink playing a 440 Hz tone, and uploads the `sonobus` binary as an artifact.
+CI: `.github/workflows/linux.yml` builds on Ubuntu 24.04, runs the unit tests and a capture test against a headless PulseAudio null sink playing a 440 Hz tone, and uploads the `tailsoncale` binary as an artifact.
 
 ## Android
 
