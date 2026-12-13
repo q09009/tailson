@@ -13,6 +13,7 @@
 #include "../Source/tailsoncale/DesktopIntegration.h"
 #include "../Source/tailsoncale/AutoOutput.h"
 #include "../Source/tailsoncale/OutputDeviceMonitor.h"
+#include "../Source/tailsoncale/AudioInputPolicy.h"
 
 using namespace tailsoncale;
 
@@ -507,7 +508,27 @@ public:
     }
 };
 
+class SoundServerBufferTests : public juce::UnitTest
+{
+public:
+    SoundServerBufferTests() : juce::UnitTest ("SoundServerBuffer", "TailSON") {}
+
+    void runTest() override
+    {
+        beginTest ("ALSA outputs through PipeWire/Pulse get a block size floor");
+        expectEquals (soundServerMinimumBlockSize ("ALSA", "Default ALSA Output (PipeWire)"), 1024);
+        expectEquals (soundServerMinimumBlockSize ("ALSA", "PipeWire Sound Server"), 1024);
+        expectEquals (soundServerMinimumBlockSize ("ALSA", "Pulseaudio output"), 1024);
+
+        beginTest ("direct hardware and other device types are left alone");
+        expectEquals (soundServerMinimumBlockSize ("ALSA", "HDA Intel PCH, ALC257 Analog"), 0);
+        expectEquals (soundServerMinimumBlockSize ("JACK", "PipeWire"), 0);
+        expectEquals (soundServerMinimumBlockSize ("Windows Audio", "Speakers"), 0);
+    }
+};
+
 static CaptureFifoTests captureFifoTests;
+static SoundServerBufferTests soundServerBufferTests;
 static TailscaleStatusTests tailscaleStatusTests;
 static ReconnectPolicyTests reconnectPolicyTests;
 static PresenceTests presenceTests;
