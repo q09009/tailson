@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+* The official YouTube app is not blocked: the silent one was a patched build (ReVanced Extended) whose manifest ends up without the capture-allowed flag (checked over adb). Known limitations, testing notes and the Android "silent" hint no longer name the YouTube app.
+
 ## [0.7.1] — Build fixes (2026-12-13)
 
 ### Fixed
