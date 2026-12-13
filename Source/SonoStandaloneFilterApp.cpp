@@ -555,6 +555,7 @@ public:
 
 
         if (!doHeadless) {
+            tailsoncale::applyLinuxDesktopScale();
             mainWindow.reset (createWindow());
 
 #if JUCE_STANDALONE_FILTER_WINDOW_USE_KIOSK_MODE

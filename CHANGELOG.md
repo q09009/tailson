@@ -4,6 +4,8 @@
 
 ### Fixed
 * Linux: with a Korean, Japanese or Chinese system language no text was drawn at all (no font was found for the placeholder sans-serif name). These languages now use the bundled Go Noto Kurrent font.
+* Linux: audio sent from a Linux PC stuttered on the receiver (playing and silence alternating). PipeWire can run its graph at 2048 frames (e.g. the "Pro Audio" profile); an ALSA output with the default 256-sample buffer was then drained at only ~65 % of real time, so TailSON sent too little audio. ALSA outputs that go through PipeWire / PulseAudio now use at least a 1024-sample buffer.
+* Linux: the UI ignored the desktop scale (KDE *Scale* / `Xft.dpi`), so at 125 % all text was drawn at 100 % and was hard to read. The window now follows `Xft.dpi`.
 
 ### Docs
 * The official YouTube app is not blocked: the silent one was a patched build (ReVanced Extended) whose manifest ends up without the capture-allowed flag (checked over adb). Known limitations, testing notes and the Android "silent" hint no longer name the YouTube app.

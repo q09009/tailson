@@ -55,7 +55,8 @@ namespace juce
     @tags{Audio}
 */
 class StandalonePluginHolder    : private AudioIODeviceCallback,
-                                  private Timer
+                                  private Timer,
+                                  private ChangeListener
 {
 public:
     //==============================================================================
@@ -784,10 +785,19 @@ private:
         deviceManager.addMidiInputCallback ({}, &player);
 
         reloadAudioDeviceState (enableAudioInput, preferredDefaultDeviceName, preferredSetupOptions);
+
+        tailsoncale::applySoundServerBufferFloor (deviceManager);
+        deviceManager.addChangeListener (this);
+    }
+
+    void changeListenerCallback (ChangeBroadcaster*) override
+    {
+        tailsoncale::applySoundServerBufferFloor (deviceManager);
     }
 
     void shutDownAudioDevices()
     {
+        deviceManager.removeChangeListener (this);
         saveAudioDeviceState();
 
         deviceManager.removeMidiInputCallback ({}, &player);
