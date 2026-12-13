@@ -41,13 +41,23 @@ juce::String PresenceInfo::toJson() const
         if (headphonesName.isNotEmpty()) o->setProperty ("hpn", headphonesName.substring (0, 64));
     }
     o->setProperty ("auto", autoOutput);
+    if (! peers.isEmpty())
+    {
+        juce::Array<juce::var> a;
+        for (const auto& p : peers)
+        {
+            if (a.size() >= maxPeers) break;
+            if (p.isNotEmpty() && p.length() <= 45) a.add (p);
+        }
+        o->setProperty ("peers", a);
+    }
     return juce::JSON::toString (juce::var (o), true);
 }
 
 bool PresenceInfo::fromJson (const juce::String& json, PresenceInfo& out)
 {
     juce::var v;
-    if (json.length() > 2048 || juce::JSON::parse (json, v).failed() || ! v.isObject()) return false;
+    if (json.length() > 4096 || juce::JSON::parse (json, v).failed() || ! v.isObject()) return false;
     if ((int) v.getProperty ("v", 0) < 1) return false;
 
     PresenceInfo p;
@@ -62,6 +72,13 @@ bool PresenceInfo::fromJson (const juce::String& json, PresenceInfo& out)
     p.headphones = (bool) v.getProperty ("hp", false);
     if (p.headphones) p.headphonesName = v.getProperty ("hpn", {}).toString().substring (0, 64);
     p.autoOutput = (bool) v.getProperty ("auto", false);
+    if (auto* a = v.getProperty ("peers", {}).getArray())
+        for (const auto& e : *a)
+        {
+            if (p.peers.size() >= maxPeers) break;
+            const auto s = e.toString();
+            if (e.isString() && s.isNotEmpty() && s.length() <= 45) p.peers.addIfNotAlreadyThere (s);
+        }
     out = p;
     return true;
 }

@@ -36,6 +36,9 @@ struct PresenceInfo
     bool headphones = false;    // headphones / earbuds are connected to it
     juce::String headphonesName;
     bool autoOutput = false;    // it becomes the output when headphones get connected to it
+    juce::StringArray peers;    // addresses of other TailSONcale devices it hears from (discovery)
+
+    static constexpr int maxPeers = 24;
 
     juce::String toJson() const;
     static bool fromJson (const juce::String& json, PresenceInfo& out);

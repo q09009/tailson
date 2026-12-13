@@ -1382,6 +1382,11 @@ private:
     String mTsOwnPresenceJson;                    // guarded by mPresenceLock (network thread replies with it)
     String mTsSendOnlyTo;                         // guarded by mPresenceLock
     tailsoncale::TailnetStatus mTsTailnet;        // guarded by mPresenceLock
+    // discovery without `tailscale status` (Android): addresses other devices told us about, and
+    // devices that answered before (saved, queried again on the next start). Guarded by mPresenceLock.
+    std::map<String, double> mTsHeardOf;
+    StringArray mTsKnownPeers;
+    bool mTsKnownPeersDirty = false;
     std::atomic<juce::int64> mTsDeviceId { 0 };
     Atomic<bool> mTsRestrictSend { false };       // roles decide which peers get our audio
     double mTsLastQueryMs = 0;

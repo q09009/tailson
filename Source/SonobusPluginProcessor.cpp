@@ -9176,6 +9176,11 @@ bool SonobusAudioProcessor::isAddressBlocked(const String & ipaddr) const
     return false;
 }
 
+static String tsNormalizeAddr(const String & a)
+{
+    return a.startsWithIgnoreCase("::ffff:") ? a.substring(7) : a;
+}
+
 void SonobusAudioProcessor::addBlockedAddress(const String & ipaddr)
 {
     auto blocklist = mGlobalState.getOrCreateChildWithName(blockedAddressesKey, nullptr);
@@ -9192,7 +9197,17 @@ void SonobusAudioProcessor::addBlockedAddress(const String & ipaddr)
     }
     
     blocklist.appendChild(newchild, nullptr);
-    
+
+    {
+        // a blocked device is not queried again (discovery)
+        const ScopedLock pl (mPresenceLock);
+        mTsHeardOf.erase(tsNormalizeAddr(ipaddr));
+        if (mTsKnownPeers.contains(tsNormalizeAddr(ipaddr))) {
+            mTsKnownPeers.removeString(tsNormalizeAddr(ipaddr));
+            mTsKnownPeersDirty = true;
+        }
+    }
+
     storeGlobalState();
 }
 
@@ -9984,10 +9999,6 @@ void SonobusAudioProcessor::setRequireDeviceApproval(bool flag)
     storeGlobalState();
 }
 
-static String tsNormalizeAddr(const String & a)
-{
-    return a.startsWithIgnoreCase("::ffff:") ? a.substring(7) : a;
-}
 
 bool SonobusAudioProcessor::isAddressApproved(const String & ipaddr_) const
 {
@@ -10279,6 +10290,9 @@ static const Identifier tsJoinTargetKey ("tsJoinTarget");
 static const Identifier tsAutoOutputKey ("tsAutoOutput");
 
 static constexpr double tsPresenceIntervalMs = 3000.0;
+static const Identifier tsKnownPeersKey ("tsKnownPeers");
+static constexpr int tsMaxKnownPeers = 32;
+static constexpr double tsHeardOfForgetMs = 3600.0 * 1000.0;
 
 void SonobusAudioProcessor::tsLoadRoleState()
 {
@@ -10290,6 +10304,11 @@ void SonobusAudioProcessor::tsLoadRoleState()
         storeGlobalState();
     }
     mTsDeviceId = id;
+    {
+        const ScopedLock pl (mPresenceLock);
+        mTsKnownPeers = StringArray::fromTokens(mGlobalState.getProperty(tsKnownPeersKey).toString(), ",", "");
+        mTsKnownPeers.removeEmptyStrings();
+    }
     tsUpdateOwnPresence();
 }
 
@@ -10541,6 +10560,10 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     const ScopedLock pl (mPresenceLock);
     const auto newest = mPresenceTable.newestClaim();
     p.newestClaim = p.claim.newerThan(newest) ? p.claim : newest;
+    // tell the others which TailSONcale devices we hear from, so devices without the tailscale CLI find each other
+    const double nowMs = Time::getMillisecondCounterHiRes();
+    for (const auto & a : mPresenceTable.addresses())
+        if (mPresenceTable.isRunning(a, nowMs) && p.peers.size() < tailsoncale::PresenceInfo::maxPeers) p.peers.add(a);
     mTsOwnPresenceJson = p.toJson();
     mTsSendOnlyTo = target;
     mTsRestrictSend = p.isOutput || p.joined;
@@ -10562,6 +10585,12 @@ void SonobusAudioProcessor::tsSendPresenceQueries()
                 if (peer.online && peer.primaryIp().isNotEmpty()) candidates.addIfNotAlreadyThere(peer.primaryIp());
         }
         json = mTsOwnPresenceJson;
+
+        const double now = Time::getMillisecondCounterHiRes();
+        for (auto it = mTsHeardOf.begin(); it != mTsHeardOf.end();)
+            it = (now - it->second > tsHeardOfForgetMs) ? mTsHeardOf.erase(it) : std::next(it);
+        for (const auto & [a, t] : mTsHeardOf) candidates.addIfNotAlreadyThere(a);
+        for (const auto & a : mTsKnownPeers) candidates.addIfNotAlreadyThere(a);
     }
     for (const auto & a : getAllApprovedAddresses()) candidates.addIfNotAlreadyThere(a);
 
@@ -10592,11 +10621,29 @@ void SonobusAudioProcessor::tsHandlePresence(EndpointState * endpoint, const Str
     tailsoncale::PresenceInfo info;
     if (!tailsoncale::PresenceInfo::fromJson(json, info) || info.deviceId == mTsDeviceId.load()) return;
 
+    StringArray heardOf;
+    for (const auto & a : info.peers) {
+        const String n = tsNormalizeAddr(a);
+        if (n != addr && tailsoncale::TailscaleStatus::isTailscaleAddress(n) && !isAddressBlocked(n)) heardOf.add(n);
+    }
+
     String reply;
     {
         const ScopedLock pl (mPresenceLock);
-        mPresenceTable.update(addr, info, Time::getMillisecondCounterHiRes());
+        const double now = Time::getMillisecondCounterHiRes();
+        mPresenceTable.update(addr, info, now);
         if (isQuery) reply = mTsOwnPresenceJson;
+
+        for (const auto & a : heardOf)
+            if (!mPresenceTable.isRunning(a, now) && (mTsHeardOf.count(a) > 0 || mTsHeardOf.size() < 64))
+                mTsHeardOf[a] = now;
+        mTsHeardOf.erase(addr);
+
+        if (!mTsKnownPeers.contains(addr)) {
+            mTsKnownPeers.insert(0, addr);
+            while (mTsKnownPeers.size() > tsMaxKnownPeers) mTsKnownPeers.remove(mTsKnownPeers.size() - 1);
+            mTsKnownPeersDirty = true;
+        }
     }
     if (reply.isEmpty()) return;
 
@@ -10667,6 +10714,21 @@ void SonobusAudioProcessor::tsRolesTick()
     }
 
     tsUpdateOwnPresence();
+
+    {
+        String known;
+        {
+            const ScopedLock pl (mPresenceLock);
+            if (mTsKnownPeersDirty) {
+                mTsKnownPeersDirty = false;
+                known = mTsKnownPeers.joinIntoString(",");
+            }
+        }
+        if (known.isNotEmpty()) {
+            mGlobalState.setProperty(tsKnownPeersKey, known, nullptr);
+            storeGlobalState();
+        }
+    }
 
     if (now - mTsLastQueryMs >= tsPresenceIntervalMs) {
         mTsLastQueryMs = now;

@@ -317,6 +317,17 @@ public:
             expect (PresenceInfo::fromJson (p.toJson(), q));
             expect (q.headphones && q.headphonesName == "Galaxy Buds2 Pro" && q.autoOutput);
 
+            expect (q.peers.isEmpty());
+            p.peers = { "100.101.102.103", "fd7a:115c:a1e0::1" };
+            expect (PresenceInfo::fromJson (p.toJson(), q));
+            expect (q.peers == p.peers);
+            p.peers.clear();
+            for (int i = 0; i < 40; ++i) p.peers.add ("100.64.0." + juce::String (i));
+            expect (PresenceInfo::fromJson (p.toJson(), q));
+            expectEquals (q.peers.size(), PresenceInfo::maxPeers);   // capped
+            expect (PresenceInfo::fromJson ("{\"v\":1,\"name\":\"x\",\"peers\":[\"100.64.0.1\",7,\"\"]}", q));
+            expect (q.peers == juce::StringArray { "100.64.0.1" }); // non-strings and empty entries are dropped
+
             expect (! PresenceInfo::fromJson ("not json", q));
             expect (! PresenceInfo::fromJson ("{\"name\":\"x\"}", q));   // no version
             PresenceInfo notOut;

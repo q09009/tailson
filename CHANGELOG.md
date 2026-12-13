@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.1] ? Device discovery without the Tailscale CLI (2026-12-13)
+
+### Added
+* **Discovery between phones and tablets**: every device now tells the others which TailSONcale devices it hears from (addresses only, inside the tailnet), and remembers the devices that have answered it. Android devices, which cannot list the tailnet, now find each other through any running device that knows them (e.g. a PC with the `tailscale` CLI), and a device connected once by IP is found again automatically after a restart - on both sides. Blocking a device removes it from discovery.
+
 ## [0.6.0] — Automatic output switching (2026-12-13)
 
 ### Added
