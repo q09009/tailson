@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.1] — Build fixes (2026-12-13)
+
+### Fixed
+* `TailSON.exe` file properties showed an old version (0.6.0) and name: JUCE only regenerated the Windows version resource when the icon changed. It now follows every version / name change (app, VST3 and test exe).
+* The Windows / Linux build now deletes `SonoBus.exe` / `TailSONcale.exe` (`sonobus` / `tailsoncale`) left next to `TailSON.exe` by older builds, so the old app can't be packaged or launched by mistake. An old exe without peer passing was why phones did not find each other.
+
+### Docs
+* Testing: two Android phones find each other through a PC running TailSON (user report).
+
 ## [0.7.0] — New name: TailSON (2026-12-13)
 
 ### Changed
