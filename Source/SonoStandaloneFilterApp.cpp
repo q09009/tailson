@@ -58,6 +58,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 #include "SonoLookAndFeel.h"
 
 #include "SonobusPluginEditor.h"
+#include "tailsoncale/DesktopIntegration.h"
 
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
@@ -72,6 +73,44 @@ namespace juce
 {
 
 //==============================================================================
+#if JUCE_WINDOWS
+// TailSONcale: system tray icon. Left click opens the window, right click shows Open / Quit.
+class TailSONcaleTrayIcon : public SystemTrayIconComponent
+{
+public:
+    std::function<void()> onOpen, onQuit;
+
+    TailSONcaleTrayIcon()
+    {
+        auto icon = ImageCache::getFromMemory (BinaryData::tailsoncale_icon_256_png, BinaryData::tailsoncale_icon_256_pngSize);
+        setIconImage (icon, icon);
+        setIconTooltip ("TailSONcale");
+    }
+
+    void mouseDown (const MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu())
+        {
+            if (onOpen) onOpen();
+            return;
+        }
+
+        // without this the menu would not close when clicking elsewhere
+        Process::makeForegroundProcess();
+        PopupMenu m;
+        m.addItem (1, TRANS ("Open TailSONcale"));
+        m.addSeparator();
+        m.addItem (2, TRANS ("Quit"));
+        Component::SafePointer<TailSONcaleTrayIcon> safe (this);
+        m.showMenuAsync (PopupMenu::Options(), [safe] (int result) {
+            if (safe == nullptr) return;
+            if (result == 1 && safe->onOpen) safe->onOpen();
+            else if (result == 2 && safe->onQuit) safe->onQuit();
+        });
+    }
+};
+#endif
+
 class SonobusStandaloneFilterApp  : public JUCEApplication, public Timer
 {
 public:
@@ -81,7 +120,9 @@ public:
 
         PropertiesFile::Options options;
 
-        options.applicationName     = getApplicationName();
+        // TailSONcale: the settings file keeps its upstream name so renaming the app to
+        // TailSONcale does not lose existing settings (devices, approvals, audio setup).
+        options.applicationName     = "SonoBus";
         options.filenameSuffix      = ".settings";
         options.osxLibrarySubFolder = "Application Support/SonoBus";
        #if JUCE_LINUX
@@ -114,7 +155,12 @@ public:
 
     const String getApplicationName() override              { return JucePlugin_Name; }
     const String getApplicationVersion() override           { return JucePlugin_VersionString; }
+   #if JUCE_WINDOWS
+    // TailSONcale: one instance (fixed UDP port, tray icon); starting it again shows the window
+    bool moreThanOneInstanceAllowed() override              { return false; }
+   #else
     bool moreThanOneInstanceAllowed() override              { return true; }
+   #endif
 
     SonoLookAndFeel  sonoLNF;
 
@@ -124,6 +170,7 @@ public:
     bool doInitialConnect = false;
     bool doImmediateQuit = false;
     bool doHeadless = false;
+    bool startInTray = false;
     String loadSetupFilename;
     String cmdlineArgUrl;
 
@@ -408,6 +455,10 @@ public:
             copyInfo = true;
         }
 
+        if (arglist.removeOptionIfFound(tailsoncale::LaunchAtLogin::trayArgument)) {
+            startInTray = true;
+        }
+
         auto setupfile = arglist.removeValueForOption(loadSetupSpec);
         if (setupfile.isNotEmpty()) {
             loadSetupFilename = setupfile;
@@ -450,7 +501,13 @@ public:
             Desktop::getInstance().setKioskModeComponent (mainWindow.get(), false);
 #endif
 
+           #if JUCE_WINDOWS
+            setupTrayIcon();
+            tailsoncale::LaunchAtLogin::refreshPathIfEnabled();
+            mainWindow->setVisible (! (startInTray && trayIcon != nullptr));
+           #else
             mainWindow->setVisible (true);
+           #endif
 
             Desktop::getInstance().setScreenSaverEnabled(false);
 
@@ -687,6 +744,9 @@ public:
   #endif
 #endif
 
+       #if JUCE_WINDOWS
+        trayIcon = nullptr;
+       #endif
         mainWindow = nullptr;
 
         pluginHolder = nullptr;
@@ -716,7 +776,13 @@ public:
         DBG("Url handled from another instance: " << url);
         
         if (mainWindow.get() != nullptr) {
-            
+            // TailSONcale: launching again (start menu, autostart) brings the running one up
+            if (url.contains (tailsoncale::LaunchAtLogin::trayArgument))
+                return;
+            showMainWindow();
+            if (url.trim().isEmpty())
+                return;
+
             if (auto * sonoproc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
                 if (sonoproc->hasEditor()) {
                     if (auto * sonoeditor = dynamic_cast<SonobusAudioProcessorEditor*>(sonoproc->createEditorIfNeeded())) {
@@ -869,6 +935,50 @@ public:
         }
     #endif
     }
+
+    SonobusAudioProcessor* getSonoProcessor() const
+    {
+        if (mainWindow != nullptr && mainWindow->pluginHolder != nullptr)
+            return dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get());
+        return nullptr;
+    }
+
+    void showMainWindow()
+    {
+        if (mainWindow == nullptr) return;
+        mainWindow->setVisible (true);
+        if (mainWindow->isMinimised())
+            mainWindow->setMinimised (false);
+        mainWindow->toFront (true);
+    }
+
+   #if JUCE_WINDOWS
+    void setupTrayIcon()
+    {
+        trayIcon = std::make_unique<TailSONcaleTrayIcon>();
+        trayIcon->onOpen = [this] { showMainWindow(); };
+        trayIcon->onQuit = [this] { systemRequestedQuit(); };
+
+        mainWindow->onCloseRequested = [this] {
+            auto* proc = getSonoProcessor();
+            if (trayIcon == nullptr || proc == nullptr || ! proc->getCloseToTray())
+                return false;
+
+            mainWindow->pluginHolder->saveAudioDeviceState();
+            appProperties.saveIfNeeded();
+            mainWindow->setVisible (false);
+            if (! shownTrayHint)
+            {
+                shownTrayHint = true;
+                trayIcon->showInfoBubble ("TailSONcale", TRANS ("Still running in the system tray. Right-click the tray icon to quit."));
+            }
+            return true;
+        };
+    }
+
+    std::unique_ptr<TailSONcaleTrayIcon> trayIcon;
+    bool shownTrayHint = false;
+   #endif
 
 protected:
 

@@ -36,9 +36,9 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(SonoBus VERSION 0.4.0)
+project(SonoBus VERSION 0.5.1)
 
-set(BUILDVERSION 400)
+set(BUILDVERSION 501)
 
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
@@ -179,7 +179,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         PLUGIN_MANUFACTURER_CODE Sono
         PLUGIN_CODE ${plugincode}
         FORMATS ${formats}
-        DESCRIPTION "SonoBus - Network Audio"
+        DESCRIPTION "TailSONcale - audio sharing over Tailscale (based on SonoBus)"
         PRODUCT_NAME "${product_name}")
 
     juce_generate_juce_header("${target_name}")
@@ -249,6 +249,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
     set(SourceFiles
         ${PlatSourceFiles}
         Source/tailsoncale/CaptureFifo.h
+        Source/tailsoncale/DesktopIntegration.h
+        Source/tailsoncale/Theme.h
         Source/tailsoncale/SystemAudioCapture.cpp
         Source/tailsoncale/SystemAudioCapture.h
         Source/tailsoncale/TailscaleStatus.cpp
@@ -569,6 +571,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         images/skipback_icon.svg
         images/skipforward_icon.svg
         images/sonobus_logo_96.png
+        images/tailsoncale_icon_256.png
         images/sonobus_title_small.png
         images/soundboard.svg
         images/speaker.svg
@@ -605,7 +608,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
      
        if (TARGET ${target_name}_Standalone)
            # make linux executable all lower case
-           string(TOLOWER ${target_name} tmptargname)
+           string(TOLOWER ${product_name} tmptargname)
 
            set_target_properties("${target_name}_Standalone"
 	     PROPERTIES
@@ -641,7 +644,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
 endfunction()
 
 # most of the targets
-sono_add_custom_plugin_target(SonoBus SonoBus "${FormatsToBuild}" FALSE  "NBus")
+# TailSONcale: product (exe / window title) is TailSONcale; the target keeps the upstream name
+sono_add_custom_plugin_target(SonoBus TailSONcale "${FormatsToBuild}" FALSE  "NBus")
 
 # Mobile targets
 #sono_add_custom_plugin_target(SonoBusMobile "AUv3 Standalone" FALSE "NBus")

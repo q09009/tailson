@@ -12,6 +12,7 @@
 #include <JuceHeader.h>
 #include <set>
 #include "TailscaleStatus.h"
+#include "Theme.h"
 
 class SonobusAudioProcessor;
 
@@ -19,7 +20,7 @@ namespace tailsoncale {
 
 class TailnetView;
 
-class SimpleMainView : public Component, private ::juce::Timer
+class SimpleMainView : public Component, private ::juce::Timer, private ::juce::DarkModeSettingListener
 {
 public:
     explicit SimpleMainView (SonobusAudioProcessor& p);
@@ -50,6 +51,7 @@ private:
         ::juce::TextButton mute { TRANS ("Mute") };
         ::juce::Colour dot;
         bool hasControls = false;
+        const Palette* palette = nullptr;
         void paint (::juce::Graphics& g) override;
         void resized() override;
     };
@@ -58,11 +60,16 @@ private:
     {
         ::juce::Label text, hint;
         ::juce::TextButton allow { TRANS ("Allow") }, deny { TRANS ("Deny") };
+        const Palette* palette = nullptr;
         void paint (::juce::Graphics& g) override;
         void resized() override;
     };
 
     void timerCallback() override;
+    void darkModeSettingChanged() override;
+    void applyTheme();
+    void applyColours();
+    const Palette& pal() const { return laf.palette(); }
     void showPage (Page p);
     void refreshAll();
     void updateHeader();
@@ -77,6 +84,8 @@ private:
     ::juce::String captureText() const;
 
     SonobusAudioProcessor& processor;
+    TsLookAndFeel laf;   // declared before every child component so it outlives them
+    bool darkTheme = true;
     Page page = Page::Home;
     TailnetStatus status;
     const bool hasTailscaleCli;
@@ -111,9 +120,11 @@ private:
 
     // ---- settings page
     std::unique_ptr<TailnetView> tailnetView;
+    ::juce::Label themeLabel;
+    ::juce::ComboBox themeBox;
     ::juce::TextButton audioSettingsButton { TRANS ("Audio settings") }, advancedButton { TRANS ("Advanced (SonoBus mixer)") };
 
-    ::juce::Rectangle<int> deviceCardBounds;
+    ::juce::Rectangle<int> deviceCardBounds, chipBounds, avatarBounds;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SimpleMainView)
 };

@@ -21,6 +21,7 @@ public:
     void resized() override;
     void paint (::juce::Graphics& g) override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override;
 
     /** asks the processor to connect to host (IP or MagicDNS name); approves it as well */
     void connectTo (const ::juce::String& hostOrIp, const ::juce::String& label);
@@ -35,6 +36,7 @@ private:
     {
         ::juce::Label name, detail;
         ::juce::TextButton approve, connect;
+        void paint (::juce::Graphics& g) override;
         void resized() override;
     };
 
@@ -45,6 +47,8 @@ private:
     ::juce::ToggleButton captureToggle { TRANS ("Share this computer's system audio") };
     ::juce::ToggleButton approvalToggle { TRANS ("Only accept approved devices") };
     ::juce::ToggleButton autoReconnectToggle { TRANS ("Reconnect automatically (sleep, restart, network change)") };
+    ::juce::ToggleButton closeToTrayToggle { TRANS ("Keep running in the system tray when the window is closed") };
+    ::juce::ToggleButton launchAtLoginToggle { TRANS ("Start with Windows (in the tray)") };
     ::juce::TextButton refreshButton { TRANS ("Refresh") };
     ::juce::TextEditor addressEditor;
     ::juce::TextButton addButton { TRANS ("Connect") };

@@ -6,16 +6,6 @@
 namespace tailsoncale {
 
 namespace {
-    const juce::Colour bgColour       (0xff121417);
-    const juce::Colour cardColour     (0xff1d2025);
-    const juce::Colour textColour     (0xffe8eaed);
-    const juce::Colour dimTextColour  (0xff9aa0a6);
-    const juce::Colour accentColour   (0xff47b0f8);
-    const juce::Colour okColour       (0xff3ecf8e);
-    const juce::Colour warnColour     (0xfff2b84b);
-    const juce::Colour offColour      (0xff5f6368);
-    const juce::Colour mutedColour    (0xffd9534f);
-
     void styleLabel (juce::Label& l, float size, bool bold, juce::Colour c)
     {
         l.setFont (juce::Font (size, bold ? juce::Font::bold : juce::Font::plain));
@@ -30,25 +20,47 @@ namespace {
         s.setSkewFactor (0.5);
         s.setDoubleClickReturnValue (true, 1.0);
         s.setScrollWheelEnabled (false);
-        s.setColour (juce::Slider::trackColourId, accentColour);
-        s.setColour (juce::Slider::thumbColourId, textColour);
-        s.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff3a3f46));
         s.textFromValueFunction = [] (double v) {
             return v <= 0.0001 ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB";
         };
         s.setPopupDisplayEnabled (true, false, nullptr);
     }
 
-    void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
+    juce::String separator()
     {
-        g.setColour (cardColour);
-        g.fillRoundedRectangle (r.toFloat(), 8.0f);
+        return juce::String ("  ") + juce::String::charToString ((juce::juce_wchar) 0x00b7) + "  ";
     }
 
-    void drawDot (juce::Graphics& g, juce::Rectangle<int> area, juce::Colour c)
+    juce::String initialsOf (const juce::String& name)
     {
-        g.setColour (c);
-        g.fillEllipse (area.withSizeKeepingCentre (8, 8).toFloat());
+        auto words = juce::StringArray::fromTokens (name.replaceCharacters ("-_.", "   "), " ", "");
+        words.removeEmptyStrings();
+        if (words.isEmpty()) return "?";
+        juce::String s = words[0].substring (0, 1);
+        if (words.size() > 1 && ! juce::CharacterFunctions::isDigit (words[1][0])) s << words[1].substring (0, 1);
+        else if (words[0].length() > 1 && juce::CharacterFunctions::isLetter (words[0][1]) && words[0][0] < 0x80) s << words[0].substring (1, 2);
+        return s.toUpperCase();
+    }
+
+    // round avatar with initials and an optional status dot at the bottom right
+    void drawAvatar (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& name, juce::Colour fill,
+                     juce::Colour textCol, juce::Colour dot, juce::Colour ring)
+    {
+        auto a = area.toFloat();
+        g.setColour (fill);
+        g.fillEllipse (a);
+        g.setColour (textCol);
+        g.setFont (juce::Font (a.getHeight() * 0.38f, juce::Font::bold));
+        g.drawText (initialsOf (name), area, juce::Justification::centred, false);
+        if (! dot.isTransparent())
+        {
+            const float d = juce::jmax (9.0f, a.getHeight() * 0.3f);
+            auto dr = juce::Rectangle<float> (d, d).withPosition (a.getRight() - d + 1.0f, a.getBottom() - d + 1.0f);
+            g.setColour (ring);
+            g.fillEllipse (dr.expanded (2.0f));
+            g.setColour (dot);
+            g.fillEllipse (dr);
+        }
     }
 
     juce::String normalizeIp (juce::String ip)
@@ -65,11 +77,10 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     : processor (p), hasTailscaleCli (TailscaleStatus::findCli().isNotEmpty())
 {
     setOpaque (true);
+    setLookAndFeel (&laf);
 
     title.setText ("TailSONcale", juce::dontSendNotification);
-    styleLabel (title, 20.0f, true, textColour);
     addAndMakeVisible (title);
-    styleLabel (tsState, 13.0f, false, dimTextColour);
     addAndMakeVisible (tsState);
 
     settingsButton.onClick = [this] { showPage (page == Page::Home ? Page::Settings : Page::Home); };
@@ -77,14 +88,9 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
 
     // ---- this device
     deviceTitle.setText (TRANS ("This device"), juce::dontSendNotification);
-    styleLabel (deviceTitle, 15.0f, true, textColour);
     addAndMakeVisible (deviceTitle);
-    styleLabel (deviceName, 13.0f, false, dimTextColour);
-    deviceName.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (deviceName);
 
-    outputToggle.setColour (juce::ToggleButton::textColourId, textColour);
-    outputToggle.setColour (juce::ToggleButton::tickColourId, accentColour);
     outputToggle.setTooltip (TRANS ("Audio from devices that join is played here. Only one device on the tailnet is the output; "
                                     "turning this on makes the previous output step down."));
     outputToggle.onClick = [this] {
@@ -93,8 +99,6 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     };
     addAndMakeVisible (outputToggle);
 
-    joinButton.setColour (juce::TextButton::buttonColourId, accentColour.withAlpha (0.85f));
-    joinButton.setColour (juce::TextButton::buttonOnColourId, mutedColour.withAlpha (0.85f));
     joinButton.setTooltip (TRANS ("Send this device's audio to the output device"));
     joinButton.onClick = [this] {
         processor.setJoined (! processor.isJoined());
@@ -102,24 +106,19 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     };
     addAndMakeVisible (joinButton);
 
-    styleLabel (roleStatus, 13.0f, false, dimTextColour);
     addAndMakeVisible (roleStatus);
-    styleLabel (qualityLabel, 12.0f, false, dimTextColour);
     addAndMakeVisible (qualityLabel);
 
     masterLabel.setText (TRANS ("Volume"), juce::dontSendNotification);
-    styleLabel (masterLabel, 14.0f, true, textColour);
     addAndMakeVisible (masterLabel);
     styleSlider (masterSlider);
     masterSlider.setTooltip (TRANS ("Volume of everything played here"));
     addAndMakeVisible (masterSlider);
     masterMute.setClickingTogglesState (true);
-    masterMute.setColour (juce::TextButton::buttonOnColourId, mutedColour);
     masterMute.setTooltip (TRANS ("Mute everything received from other devices"));
     addAndMakeVisible (masterMute);
 
     bufferLabel.setText (TRANS ("Delay"), juce::dontSendNotification);
-    styleLabel (bufferLabel, 14.0f, true, textColour);
     addAndMakeVisible (bufferLabel);
     for (const auto& preset : receiveBufferPresets)
         bufferBox.addItem (TRANS (preset.name) + " - " + juce::String (preset.ms) + " ms", preset.id);
@@ -139,9 +138,7 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
 
     // ---- devices
     devicesHeader.setText (TRANS ("Devices"), juce::dontSendNotification);
-    styleLabel (devicesHeader, 15.0f, true, textColour);
     addAndMakeVisible (devicesHeader);
-    styleLabel (emptyLabel, 13.0f, false, dimTextColour);
     emptyLabel.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (emptyLabel);
     deviceViewport.setViewedComponent (&deviceContainer, false);
@@ -149,6 +146,18 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     addAndMakeVisible (deviceViewport);
 
     // ---- settings page
+    themeLabel.setText (TRANS ("Theme"), juce::dontSendNotification);
+    addChildComponent (themeLabel);
+    themeBox.addItem (TRANS ("Same as system"), 1 + (int) ThemeMode::System);
+    themeBox.addItem (TRANS ("Dark"), 1 + (int) ThemeMode::Dark);
+    themeBox.addItem (TRANS ("Light"), 1 + (int) ThemeMode::Light);
+    themeBox.setSelectedId (1 + processor.getUiTheme(), juce::dontSendNotification);
+    themeBox.onChange = [this] {
+        processor.setUiTheme (themeBox.getSelectedId() - 1);
+        applyTheme();
+    };
+    addChildComponent (themeBox);
+
     audioSettingsButton.setTooltip (TRANS ("Audio output device, sample rate and other settings"));
     audioSettingsButton.onClick = [this] { if (onShowSettings) onShowSettings(); };
     addChildComponent (audioSettingsButton);
@@ -157,11 +166,8 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     addChildComponent (advancedButton);
 
     // ---- approval popup (on top of everything)
-    styleLabel (approval.text, 16.0f, true, textColour);
     approval.text.setJustificationType (juce::Justification::centred);
-    styleLabel (approval.hint, 13.0f, false, dimTextColour);
     approval.hint.setJustificationType (juce::Justification::centred);
-    approval.allow.setColour (juce::TextButton::buttonColourId, okColour.withAlpha (0.8f));
     approval.allow.onClick = [this] {
         if (approvalAddress.isNotEmpty()) processor.approveJoinRequest (approvalAddress);
         approvalAddress.clear();
@@ -180,15 +186,67 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
         approval.addAndMakeVisible (c);
     addChildComponent (approval);
 
+    juce::Desktop::getInstance().addDarkModeSettingListener (this);
+    applyTheme();
     showPage (Page::Home);
     refreshAll();
 }
 
 SimpleMainView::~SimpleMainView()
 {
+    juce::Desktop::getInstance().removeDarkModeSettingListener (this);
     stopTimer();
     masterAttachment.reset();
     masterMuteAttachment.reset();
+    setLookAndFeel (nullptr);
+}
+
+void SimpleMainView::darkModeSettingChanged()
+{
+    if (processor.getUiTheme() == (int) ThemeMode::System)
+        applyTheme();
+}
+
+void SimpleMainView::applyTheme()
+{
+    darkTheme = themeIsDark ((ThemeMode) processor.getUiTheme());
+    laf.setPalette (darkTheme ? Palette::dark() : Palette::light());
+    applyColours();
+    rowKeys.clear();   // rebuild device rows with the new colours
+    sendLookAndFeelChange();
+    refreshAll();
+    repaint();
+}
+
+void SimpleMainView::applyColours()
+{
+    const auto& p = pal();
+    styleLabel (title, 22.0f, true, p.text);
+    styleLabel (tsState, 12.5f, false, p.dim);
+    styleLabel (deviceName, 17.0f, true, p.text);
+    styleLabel (deviceTitle, 12.5f, false, p.dim);
+    styleLabel (roleStatus, 13.0f, false, p.dim);
+    styleLabel (qualityLabel, 12.0f, false, p.dim);
+    styleLabel (masterLabel, 13.5f, true, p.text);
+    styleLabel (bufferLabel, 13.5f, true, p.text);
+    styleLabel (devicesHeader, 13.0f, true, p.dim);
+    styleLabel (emptyLabel, 13.0f, false, p.dim);
+    styleLabel (themeLabel, 14.0f, true, p.text);
+    styleLabel (approval.text, 16.0f, true, p.text);
+    styleLabel (approval.hint, 13.0f, false, p.dim);
+    roleStatus.setMinimumHorizontalScale (1.0f);
+
+    settingsButton.setColour (juce::TextButton::buttonColourId, page == Page::Home ? p.raised : p.accent);
+    settingsButton.setColour (juce::TextButton::textColourOffId, page == Page::Home ? p.text : p.onAccent);
+    joinButton.setColour (juce::TextButton::buttonColourId, p.accent);
+    joinButton.setColour (juce::TextButton::textColourOffId, p.onAccent);
+    joinButton.setColour (juce::TextButton::buttonOnColourId, p.danger);
+    joinButton.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+    masterMute.setColour (juce::TextButton::buttonOnColourId, p.danger);
+    masterMute.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+    approval.allow.setColour (juce::TextButton::buttonColourId, p.accent);
+    approval.allow.setColour (juce::TextButton::textColourOffId, p.onAccent);
+    approval.palette = &laf.palette();
 }
 
 void SimpleMainView::visibilityChanged()
@@ -219,74 +277,101 @@ void SimpleMainView::refreshAll()
 //==============================================================================
 void SimpleMainView::paint (juce::Graphics& g)
 {
-    g.fillAll (bgColour);
+    const auto& p = pal();
+    g.fillAll (p.bg);
+
+    // Tailscale status chip
+    g.setColour (p.raised);
+    g.fillRoundedRectangle (chipBounds.toFloat(), chipBounds.getHeight() * 0.5f);
+    auto c = status.isRunning() ? p.ok : (status.available ? p.warn : p.off);
+    drawDot (g, chipBounds.withWidth (chipBounds.getHeight()).translated (3, 0), c, 8);
+
     if (page == Page::Home)
-        drawCard (g, deviceCardBounds);
-    auto c = status.isRunning() ? okColour : (status.available ? warnColour : offColour);
-    drawDot (g, tsState.getBounds().withWidth (12).translated (-14, 0), c);
+    {
+        drawCard (g, deviceCardBounds, p);
+        const bool output = processor.isOutputDevice();
+        const bool joined = processor.isJoined();
+        drawAvatar (g, avatarBounds, processor.getDeviceName(), output || joined ? p.accent : p.raised,
+                    output || joined ? p.onAccent : p.text, juce::Colours::transparentBlack, p.card);
+    }
 }
 
 void SimpleMainView::resized()
 {
-    auto r = getLocalBounds().reduced (12, 8);
+    const int pad = getWidth() < 420 ? 12 : 18;
+    auto r = getLocalBounds().reduced (pad, 12);
 
-    auto top = r.removeFromTop (34);
-    settingsButton.setBounds (top.removeFromRight (84).reduced (0, 3));
+    auto top = r.removeFromTop (36);
+    const int sw = juce::jmax (84, juce::Font (14.0f, juce::Font::bold).getStringWidth (settingsButton.getButtonText()) + 32);
+    settingsButton.setBounds (top.removeFromRight (sw).withSizeKeepingCentre (sw, 32));
     title.setBounds (top);
+    r.removeFromTop (6);
 
-    auto st = r.removeFromTop (20);
-    st.removeFromLeft (18);
-    tsState.setBounds (st);
-    r.removeFromTop (8);
+    auto chip = r.removeFromTop (26);
+    const int chipW = juce::jmin (chip.getWidth(), juce::Font (12.5f).getStringWidth (tsState.getText()) + 40);
+    chipBounds = chip.withWidth (chipW);
+    tsState.setBounds (chipBounds.withTrimmedLeft (24).withTrimmedRight (8));
+    r.removeFromTop (14);
 
-    approval.setBounds (getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 24, 420), 150));
+    approval.setBounds (getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 24, 420), 168));
 
     if (page == Page::Settings)
     {
-        auto bottom = r.removeFromBottom (36);
-        const int w = (bottom.getWidth() - 8) / 2;
+        auto themeRow = r.removeFromTop (34);
+        themeLabel.setBounds (themeRow.removeFromLeft (juce::jmin (140, themeRow.getWidth() / 3)));
+        themeBox.setBounds (themeRow.removeFromLeft (juce::jmin (220, themeRow.getWidth())));
+        r.removeFromTop (12);
+        auto bottom = r.removeFromBottom (40);
+        const int w = (bottom.getWidth() - 10) / 2;
         audioSettingsButton.setBounds (bottom.removeFromLeft (w));
         advancedButton.setBounds (bottom.removeFromRight (w));
-        r.removeFromBottom (8);
+        r.removeFromBottom (12);
         if (tailnetView) tailnetView->setBounds (r);
         return;
     }
 
     const bool output = processor.isOutputDevice();
-    deviceCardBounds = r.removeFromTop (output ? 158 : (qualityLabel.getText().isNotEmpty() ? 154 : 136));
+    const int statusH = roleStatus.getText().containsChar ('\n') ? 40 : 22;
+    const int cardH = output ? 16 + 44 + 10 + 28 + 8 + statusH + 10 + 32 + 8 + 32 + 16
+                             : 16 + 44 + 10 + 28 + 12 + 48 + 8 + statusH + (qualityLabel.getText().isNotEmpty() ? 20 : 0) + 14;
+    deviceCardBounds = r.removeFromTop (cardH);
     {
-        auto c = deviceCardBounds.reduced (12, 8);
-        auto row = c.removeFromTop (24);
-        deviceTitle.setBounds (row.removeFromLeft (110));
-        deviceName.setBounds (row);
-        outputToggle.setBounds (c.removeFromTop (30));
-        c.removeFromTop (4);
+        auto c = deviceCardBounds.reduced (16, 16);
+        auto head = c.removeFromTop (44);
+        avatarBounds = head.removeFromLeft (44);
+        head.removeFromLeft (12);
+        deviceName.setBounds (head.removeFromTop (24));
+        deviceTitle.setBounds (head);
+        c.removeFromTop (10);
+        outputToggle.setBounds (c.removeFromTop (28));
         if (output)
         {
-            roleStatus.setBounds (c.removeFromTop (22));
-            c.removeFromTop (4);
-            auto vol = c.removeFromTop (30);
-            masterMute.setBounds (vol.removeFromRight (64));
+            c.removeFromTop (8);
+            roleStatus.setBounds (c.removeFromTop (statusH));
+            c.removeFromTop (10);
+            auto vol = c.removeFromTop (32);
+            masterMute.setBounds (vol.removeFromRight (80));
             vol.removeFromRight (8);
-            masterLabel.setBounds (vol.removeFromLeft (62));
+            masterLabel.setBounds (vol.removeFromLeft (64));
             masterSlider.setBounds (vol);
-            c.removeFromTop (6);
-            auto buf = c.removeFromTop (28);
-            bufferLabel.setBounds (buf.removeFromLeft (62));
-            bufferBox.setBounds (buf.removeFromLeft (juce::jmin (220, buf.getWidth())));
+            c.removeFromTop (8);
+            auto buf = c.removeFromTop (32);
+            bufferLabel.setBounds (buf.removeFromLeft (64));
+            bufferBox.setBounds (buf.removeFromLeft (juce::jmin (240, buf.getWidth())));
         }
         else
         {
-            joinButton.setBounds (c.removeFromTop (44));
-            c.removeFromTop (4);
-            roleStatus.setBounds (c.removeFromTop (22));
+            c.removeFromTop (12);
+            joinButton.setBounds (c.removeFromTop (48));
+            c.removeFromTop (8);
+            roleStatus.setBounds (c.removeFromTop (statusH));
             qualityLabel.setBounds (c.removeFromTop (20));
         }
     }
-    r.removeFromTop (10);
+    r.removeFromTop (18);
 
-    devicesHeader.setBounds (r.removeFromTop (26));
-    r.removeFromTop (4);
+    devicesHeader.setBounds (r.removeFromTop (22));
+    r.removeFromTop (6);
     deviceViewport.setBounds (r);
     emptyLabel.setBounds (r.withHeight (juce::jmin (r.getHeight(), 80)));
 
@@ -294,9 +379,9 @@ void SimpleMainView::resized()
     int y = 0;
     for (auto* row : deviceRows)
     {
-        const int h = row->hasControls ? 84 : 52;
+        const int h = row->hasControls ? 104 : 64;
         row->setBounds (0, y, w, h);
-        y += h + 6;
+        y += h + 8;
     }
     deviceContainer.setSize (w, juce::jmax (1, y));
 }
@@ -318,6 +403,10 @@ void SimpleMainView::showPage (Page p)
         addChildComponent (*tailnetView);
     }
     if (tailnetView) tailnetView->setVisible (! home);
+    themeLabel.setVisible (! home);
+    themeBox.setVisible (! home);
+    settingsButton.setColour (juce::TextButton::buttonColourId, home ? pal().raised : pal().accent);
+    settingsButton.setColour (juce::TextButton::textColourOffId, home ? pal().text : pal().onAccent);
     audioSettingsButton.setVisible (! home);
     advancedButton.setVisible (! home);
 
@@ -338,14 +427,15 @@ void SimpleMainView::updateHeader()
     else if (status.isRunning())
     {
         s = TRANS ("Tailscale connected");
-        if (status.self.hostName.isNotEmpty())
-            s << "  -  " << status.self.hostName << "  " << status.self.primaryIp();
+        if (status.self.primaryIp().isNotEmpty())
+            s << separator() << status.self.primaryIp();
     }
     else
         s = "Tailscale: " + status.backendState;
     if (tsState.getText() != s)
     {
         tsState.setText (s, juce::dontSendNotification);
+        resized();
         repaint();
     }
 }
@@ -372,7 +462,9 @@ juce::String SimpleMainView::captureText() const
     else
         s = (cap.hasRecentSignal() ? TRANS ("audio playing") : TRANS ("silent"))
             + (cap.getMode() == SystemAudioCapture::Mode::EndpointLoopback ? " " + TRANS ("(fallback mode: may echo received audio)")
-               : cap.getMode() == SystemAudioCapture::Mode::MonitorSource ? " " + TRANS ("(includes this device's playback)") : juce::String());
+               : cap.getMode() == SystemAudioCapture::Mode::MonitorSource ? " " + TRANS ("(includes this device's playback)")
+               : (cap.getMode() == SystemAudioCapture::Mode::AndroidPlaybackCapture && ! cap.hasRecentSignal())
+                     ? " " + TRANS ("(some apps, e.g. the YouTube app, do not allow their audio to be shared)") : juce::String());
     auto err = cap.getLastError();
     if (err.isNotEmpty()) s << " - " << err;
     return s;
@@ -384,7 +476,8 @@ void SimpleMainView::updateThisDevice()
 
     const bool output = processor.isOutputDevice();
     const bool joined = processor.isJoined();
-    const bool layoutChanged = outputToggle.getToggleState() != output || joinButton.isVisible() == output;
+    const bool layoutChanged = outputToggle.getToggleState() != output || joinButton.isVisible() == output
+                               || joinButton.getToggleState() != joined;
     outputToggle.setToggleState (output, juce::dontSendNotification);
 
     const bool home = page == Page::Home;
@@ -445,8 +538,9 @@ void SimpleMainView::updateThisDevice()
                 q << "  -  " << juce::String (processor.getSampleRate() / 1000.0, 1) << " kHz " << TRANS ("stereo");
         }
     }
+    const bool linesChanged = roleStatus.getText().containsChar ('\n') != s.containsChar ('\n');
     roleStatus.setText (s, juce::dontSendNotification);
-    const bool qualityChanged = qualityLabel.getText().isEmpty() != q.isEmpty();
+    const bool qualityChanged = linesChanged || qualityLabel.getText().isEmpty() != q.isEmpty();
     qualityLabel.setText (q, juce::dontSendNotification);
 
     if (layoutChanged || qualityChanged) { resized(); repaint(); }
@@ -542,7 +636,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
 
         if (running && pit->second.info.isOutput)
         {
-            it.order = 0; it.dot = accentColour;
+            it.order = 0; it.dot = pal().accent;
             parts.add (TRANS ("Output"));
             if (ip == myTarget) parts.add (connected ? TRANS ("receiving this device's audio") : TRANS ("connecting..."));
         }
@@ -555,39 +649,39 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
                 const bool muted = ! processor.getRemotePeerRecvAllow (idx);
                 const bool playing = peerPlaying (idx);
                 parts.add (muted ? TRANS ("muted") : (playing ? TRANS ("playing") : TRANS ("silent")));
-                it.dot = muted ? mutedColour : (playing ? okColour : warnColour);
+                it.dot = muted ? pal().danger : (playing ? pal().ok : pal().warn);
             }
             else
-                it.dot = warnColour;
+                it.dot = pal().warn;
         }
         else if (running)
         {
-            it.order = 2; it.dot = warnColour.withAlpha (0.6f);
+            it.order = 2; it.dot = pal().warn.withAlpha (0.6f);
             parts.add (TRANS ("TailSONcale open"));
         }
         else if (connected)
         {
-            it.order = 2; it.dot = okColour;
+            it.order = 2; it.dot = pal().ok;
             parts.add (TRANS ("Connected"));
         }
         else if (idx >= 0 && processor.isRemotePeerReconnecting (idx))
         {
-            it.order = 3; it.dot = warnColour;
+            it.order = 3; it.dot = pal().warn;
             parts.add (processor.getRemotePeerReachable (idx) ? TRANS ("Reconnecting...") : TRANS ("Offline - will reconnect"));
         }
         else if (tp != nullptr && tp->online)
         {
-            it.order = 3; it.dot = offColour;
+            it.order = 3; it.dot = pal().off;
             parts.add (TRANS ("Online - TailSONcale not detected"));
         }
         else if (tp != nullptr)
         {
-            it.order = 4; it.dot = offColour.withAlpha (0.5f);
+            it.order = 4; it.dot = pal().off.withAlpha (0.5f);
             parts.add (TRANS ("Offline"));
         }
         else
         {
-            it.order = 4; it.dot = offColour.withAlpha (0.5f);
+            it.order = 4; it.dot = pal().off.withAlpha (0.5f);
             parts.add (TRANS ("Not seen"));
         }
 
@@ -600,7 +694,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
                 parts.add (TRANS ("ping") + " " + juce::String (juce::roundToInt (li.pingMs)) + " ms");
             parts.add (TRANS ("buffer") + " " + juce::String (juce::roundToInt (processor.getRemotePeerBufferTime (idx))) + " ms");
         }
-        it.status = parts.joinIntoString ("  -  ");
+        it.status = parts.joinIntoString (separator());
         out.add (it);
     }
 
@@ -627,8 +721,9 @@ void SimpleMainView::updateDevices()
         for (auto& it : items)
         {
             auto* row = deviceRows.add (new DeviceRow());
-            styleLabel (row->name, 14.5f, true, textColour);
-            styleLabel (row->detail, 12.0f, false, dimTextColour);
+            styleLabel (row->name, 15.0f, true, pal().text);
+            styleLabel (row->detail, 12.0f, false, pal().dim);
+            row->palette = &laf.palette();
             row->hasControls = iAmOutput && it.peerIndex >= 0;
             const int i = it.peerIndex;
             if (row->hasControls)
@@ -639,7 +734,8 @@ void SimpleMainView::updateDevices()
                     if (safe != nullptr) safe->processor.setRemotePeerLevelGain (i, (float) row->volume.getValue());
                 };
                 row->mute.setClickingTogglesState (true);
-                row->mute.setColour (juce::TextButton::buttonOnColourId, mutedColour);
+                row->mute.setColour (juce::TextButton::buttonOnColourId, pal().danger);
+                row->mute.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
                 row->mute.setTooltip (TRANS ("Stop receiving audio from this device"));
                 row->mute.onClick = [safe, i, row] {
                     if (safe == nullptr) return;
@@ -662,7 +758,7 @@ void SimpleMainView::updateDevices()
         auto* row = deviceRows[k];
         row->name.setText (it.name, juce::dontSendNotification);
         row->detail.setText (it.status, juce::dontSendNotification);
-        if (row->dot != it.dot) { row->dot = it.dot; row->repaint(); }
+        if (row->dot != it.dot || row->getName() != it.name) { row->dot = it.dot; row->setName (it.name); row->repaint(); }
         if (row->hasControls)
         {
             if (! row->volume.isMouseButtonDown())
@@ -706,41 +802,44 @@ void SimpleMainView::updateApproval()
 //==============================================================================
 void SimpleMainView::DeviceRow::paint (juce::Graphics& g)
 {
-    drawCard (g, getLocalBounds());
-    drawDot (g, getLocalBounds().reduced (10, 8).removeFromTop (22).removeFromLeft (10), dot);
+    if (palette == nullptr) return;
+    const auto& p = *palette;
+    drawCard (g, getLocalBounds(), p);
+    const juce::Rectangle<int> av (12, (64 - 38) / 2, 38, 38);
+    drawAvatar (g, av, getName(), p.raised, p.text, dot, p.card);
 }
 
 void SimpleMainView::DeviceRow::resized()
 {
-    auto r = getLocalBounds().reduced (10, 6);
-    auto top = r.removeFromTop (22);
-    if (hasControls) mute.setBounds (top.removeFromRight (64));
-    top.removeFromLeft (16);
-    name.setBounds (top);
-    detail.setBounds (r.removeFromTop (20).withTrimmedLeft (16));
+    auto r = getLocalBounds().reduced (12, 0);
+    auto top = r.removeFromTop (64).reduced (0, 12);
+    top.removeFromLeft (38 + 12);
+    if (hasControls) mute.setBounds (top.removeFromRight (80).withSizeKeepingCentre (80, 30));
+    name.setBounds (top.removeFromTop (22));
+    detail.setBounds (top);
     if (hasControls)
-    {
-        r.removeFromTop (2);
-        volume.setBounds (r.withTrimmedLeft (12));
-    }
+        volume.setBounds (r.removeFromTop (28).withTrimmedLeft (38 + 4));
 }
 
 void SimpleMainView::ApprovalPopup::paint (juce::Graphics& g)
 {
-    g.setColour (juce::Colour (0xff2a2e35));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
-    g.setColour (accentColour.withAlpha (0.6f));
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.0f, 1.0f);
+    if (palette == nullptr) return;
+    auto b = getLocalBounds().toFloat().reduced (4.0f);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.35f), 12, { 0, 3 }).drawForRectangle (g, b.toNearestInt());
+    g.setColour (palette->card);
+    g.fillRoundedRectangle (b, 14.0f);
+    g.setColour (palette->accent.withAlpha (0.7f));
+    g.drawRoundedRectangle (b.reduced (0.5f), 14.0f, 1.2f);
 }
 
 void SimpleMainView::ApprovalPopup::resized()
 {
-    auto r = getLocalBounds().reduced (16, 12);
+    auto r = getLocalBounds().reduced (20, 16);
     text.setBounds (r.removeFromTop (32));
-    hint.setBounds (r.removeFromTop (40));
-    auto buttons = r.removeFromBottom (36).withSizeKeepingCentre (juce::jmin (r.getWidth(), 260), 36);
-    deny.setBounds (buttons.removeFromLeft (120));
-    allow.setBounds (buttons.removeFromRight (120));
+    hint.setBounds (r.removeFromTop (44));
+    auto buttons = r.removeFromBottom (40).withSizeKeepingCentre (juce::jmin (r.getWidth(), 280), 40);
+    deny.setBounds (buttons.removeFromLeft (130));
+    allow.setBounds (buttons.removeFromRight (130));
 }
 
 } // namespace tailsoncale

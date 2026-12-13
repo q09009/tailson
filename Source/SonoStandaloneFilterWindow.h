@@ -985,9 +985,15 @@ public:
     }
 
     //==============================================================================
+    /** TailSONcale: return true if the close was handled (e.g. hidden to the system tray) */
+    std::function<bool()> onCloseRequested;
+
     void closeButtonPressed() override
     {
         pluginHolder->savePluginState();
+
+        if (onCloseRequested && onCloseRequested())
+            return;
 
         JUCEApplicationBase::getInstance()->systemRequestedQuit();
     }

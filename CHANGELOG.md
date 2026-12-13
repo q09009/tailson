@@ -1,6 +1,28 @@
 # Changelog
 
-## [0.4.0] — Own version numbers (2026-12-14)
+## [0.5.1] — New look, light theme (2026-12-13)
+
+### Changed
+* Main screen and Settings restyled: cards, initials avatars with a status dot, switch-style toggles, rounded buttons and lists, a Tailscale status chip.
+* Light and dark theme. By default it follows the system setting; **Settings → Theme** can force light or dark.
+
+## [0.5.0] — Tray, autostart, TailSONcale name (2026-12-13)
+
+### Added
+* Windows: system tray icon (left click opens the window, right click → Open / Quit). Closing the window keeps TailSONcale running in the tray (Settings toggle, on by default); a one-time hint says how to quit.
+* Windows: *Start with Windows (in the tray)* toggle in Settings (per-user `Run` registry entry, no admin rights). The app starts hidden with `--tray`.
+* Windows: only one copy runs; starting it again brings the running window to the front.
+* Manual multi-sender test procedure in `docs/TESTING.md`.
+
+### Changed
+* The program is now called TailSONcale everywhere: `TailSONcale.exe` on Windows, `tailsoncale` on Linux, plugin/app name. Existing settings are kept (same settings folder).
+
+## [0.4.1] — Android capture hint (2026-12-13)
+
+### Changed
+* Android: when sharing is on but silent, the status line says that some apps (e.g. the YouTube app) do not allow their audio to be shared. Android capture verified on a real phone.
+
+## [0.4.0] — Own version numbers (2026-12-13)
 
 First numbered TailSONcale release. Earlier entries below were unnumbered; they correspond roughly to 0.1 (MVP), 0.2 (simple UI, lower latency), 0.3 (auto-reconnect, device roles) and 0.4 (Korean UI, phone → PC).
 
