@@ -35,6 +35,12 @@ juce::String PresenceInfo::toJson() const
     if (newestClaim.isValid()) o->setProperty ("newest", claimToVar (newestClaim));
     o->setProperty ("joined", joined);
     o->setProperty ("send", canSend);
+    if (headphones)
+    {
+        o->setProperty ("hp", true);
+        if (headphonesName.isNotEmpty()) o->setProperty ("hpn", headphonesName.substring (0, 64));
+    }
+    o->setProperty ("auto", autoOutput);
     return juce::JSON::toString (juce::var (o), true);
 }
 
@@ -53,6 +59,9 @@ bool PresenceInfo::fromJson (const juce::String& json, PresenceInfo& out)
     p.newestClaim = claimFromVar (v.getProperty ("newest", {}));
     p.joined = (bool) v.getProperty ("joined", false);
     p.canSend = (bool) v.getProperty ("send", false);
+    p.headphones = (bool) v.getProperty ("hp", false);
+    if (p.headphones) p.headphonesName = v.getProperty ("hpn", {}).toString().substring (0, 64);
+    p.autoOutput = (bool) v.getProperty ("auto", false);
     out = p;
     return true;
 }

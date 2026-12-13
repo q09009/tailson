@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0] — Automatic output switching (2026-12-13)
+
+### Added
+* **Automatic output switching**: when Bluetooth earbuds or headphones are connected to a device, it becomes the output and the joined devices move there; when they are disconnected it stops being the output (a Windows PC that was sharing goes back to sharing). Settings → *Become the output when headphones connect here* (on by default). Windows and Android.
+* Device list and this-device card show the connected headphones.
+* Windows: playback follows the default playback device (e.g. earbuds connected to the PC) while TailSONcale plays to the default device.
+* `TailSONcaleTests.exe --output-probe` prints what the detection sees.
+
+### Changed
+* Settings and the first close bubble explain where the Windows 11 tray icon is (hidden icons, ^).
+
 ## [0.5.1] — New look, light theme (2026-12-13)
 
 ### Changed

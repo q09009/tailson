@@ -42,6 +42,14 @@ TailnetView::TailnetView (SonobusAudioProcessor& p, bool embedded_) : processor 
     autoReconnectToggle.onClick = [this] { processor.setAutoReconnectEnabled (autoReconnectToggle.getToggleState()); };
     addAndMakeVisible (autoReconnectToggle);
 
+   #if JUCE_WINDOWS || JUCE_ANDROID
+    autoOutputToggle.setToggleState (processor.getAutoOutputEnabled(), juce::dontSendNotification);
+    autoOutputToggle.setTooltip (TRANS ("When Bluetooth earbuds or headphones are connected to this device, audio from your other devices "
+                                        "moves here. When they are disconnected again, this device stops being the output."));
+    autoOutputToggle.onClick = [this] { processor.setAutoOutputEnabled (autoOutputToggle.getToggleState()); };
+    addAndMakeVisible (autoOutputToggle);
+   #endif
+
     if (LaunchAtLogin::isSupported() && ::juce::JUCEApplicationBase::isStandaloneApp())
     {
         closeToTrayToggle.setToggleState (processor.getCloseToTray(), juce::dontSendNotification);
@@ -55,6 +63,11 @@ TailnetView::TailnetView (SonobusAudioProcessor& p, bool embedded_) : processor 
             launchAtLoginToggle.setToggleState (LaunchAtLogin::isEnabled(), juce::dontSendNotification);
         };
         addAndMakeVisible (launchAtLoginToggle);
+
+        trayHintLabel.setText (TRANS ("Tray icon not visible? On Windows 11 it starts in the hidden icons (^) next to the clock - drag it onto the taskbar to keep it visible."), juce::dontSendNotification);
+        trayHintLabel.setFont (juce::Font (12.0f));
+        trayHintLabel.setJustificationType (juce::Justification::topLeft);
+        addAndMakeVisible (trayHintLabel);
     }
 
     addLabel.setText (TRANS ("Add device (Tailscale IP or MagicDNS name):"), juce::dontSendNotification);
@@ -108,6 +121,7 @@ TailnetView::~TailnetView()
 
 void TailnetView::lookAndFeelChanged()
 {
+    trayHintLabel.setColour (juce::Label::textColourId, getLookAndFeel().findColour (juce::Label::textColourId).withAlpha (0.6f));
     rebuildRows();
 }
 
@@ -136,10 +150,13 @@ void TailnetView::resized()
     r.removeFromTop (embedded ? 4 : 0);
     approvalToggle.setBounds (r.removeFromTop (toggleH));
     autoReconnectToggle.setBounds (r.removeFromTop (toggleH));
+    if (autoOutputToggle.isVisible())
+        autoOutputToggle.setBounds (r.removeFromTop (toggleH));
     if (closeToTrayToggle.isVisible())
     {
         closeToTrayToggle.setBounds (r.removeFromTop (toggleH));
         launchAtLoginToggle.setBounds (r.removeFromTop (toggleH));
+        trayHintLabel.setBounds (r.removeFromTop (32).withTrimmedLeft (4));
     }
     r.removeFromTop (embedded ? 12 : 6);
     addLabel.setBounds (r.removeFromTop (22));

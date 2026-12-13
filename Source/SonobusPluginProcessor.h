@@ -25,6 +25,8 @@
 #include "tailsoncale/AutoReconnect.h"
 #include "tailsoncale/Presence.h"
 #include "tailsoncale/TailscaleStatus.h"
+#include "tailsoncale/AutoOutput.h"
+#include "tailsoncale/OutputDeviceMonitor.h"
 
 typedef MVerb<float> MVerbFloat;
 
@@ -716,6 +718,14 @@ public:
     // device is currently the output and follows it when the output moves. Both states are remembered.
     bool isOutputDevice() const;
     void setOutputDevice(bool flag);
+    /** the same, chosen by the user: automatic switching forgets what it did */
+    void setOutputDeviceByUser(bool flag);
+
+    /** become the output when headphones / earbuds get connected here, give it up when they go */
+    bool getAutoOutputEnabled() const;
+    void setAutoOutputEnabled(bool flag);
+    /** last polled local output (headphones etc.), see tailsoncale/OutputDeviceMonitor.h */
+    tailsoncale::LocalOutputState getLocalOutputState() const;
     bool isJoined() const;
     /** returns false if this platform cannot share its audio */
     bool setJoined(bool flag);
@@ -1375,6 +1385,11 @@ private:
     std::atomic<juce::int64> mTsDeviceId { 0 };
     Atomic<bool> mTsRestrictSend { false };       // roles decide which peers get our audio
     double mTsLastQueryMs = 0;
+    void tsPollLocalOutput();
+    tailsoncale::LocalOutputState mTsLocalOutput;   // guarded by mPresenceLock
+    tailsoncale::HeadphoneTransitions mTsHpTransitions;
+    tailsoncale::AutoOutputState mTsAutoOut;
+    int mTsOutputPollCounter = 0;
     std::unique_ptr<Thread> mTsStatusThread;
     
     // global config

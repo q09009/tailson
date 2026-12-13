@@ -94,7 +94,7 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     outputToggle.setTooltip (TRANS ("Audio from devices that join is played here. Only one device on the tailnet is the output; "
                                     "turning this on makes the previous output step down."));
     outputToggle.onClick = [this] {
-        processor.setOutputDevice (outputToggle.getToggleState());
+        processor.setOutputDeviceByUser (outputToggle.getToggleState());
         refreshAll();
     };
     addAndMakeVisible (outputToggle);
@@ -472,7 +472,11 @@ juce::String SimpleMainView::captureText() const
 
 void SimpleMainView::updateThisDevice()
 {
-    deviceName.setText (processor.getDeviceName(), juce::dontSendNotification);
+    juce::String nameText = processor.getDeviceName();
+    const auto local = processor.getLocalOutputState();
+    if (local.headphones)
+        nameText << separator() << TRANS ("Headphones") << (local.headphonesName.isNotEmpty() ? ": " + local.headphonesName : juce::String());
+    deviceName.setText (nameText, juce::dontSendNotification);
 
     const bool output = processor.isOutputDevice();
     const bool joined = processor.isJoined();
@@ -685,6 +689,8 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
             parts.add (TRANS ("Not seen"));
         }
 
+        if (running && pit->second.info.headphones)
+            parts.add (TRANS ("Headphones") + (pit->second.info.headphonesName.isNotEmpty() ? ": " + pit->second.info.headphonesName : juce::String()));
         if (tp != nullptr && tp->online && tp->connectionType() != "idle")
             parts.add (tp->connectionType());
         if (connected && iAmOutput)

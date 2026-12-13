@@ -866,7 +866,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
         struct ReconnectTimer : public Timer {
             explicit ReconnectTimer(SonobusAudioProcessor & p) : proc(p) {}
-            void timerCallback() override { proc.tsAutoReconnectTick(); proc.tsRolesTick(); }
+            void timerCallback() override { proc.tsAutoReconnectTick(); proc.tsPollLocalOutput(); proc.tsRolesTick(); }
             SonobusAudioProcessor & proc;
         };
         mAutoReconnectTimer = std::make_unique<ReconnectTimer>(*this);
@@ -10276,6 +10276,7 @@ static const Identifier tsClaimTimeKey ("tsClaimTime");
 static const Identifier tsClaimIdKey ("tsClaimId");
 static const Identifier tsJoinedKey ("tsJoined");
 static const Identifier tsJoinTargetKey ("tsJoinTarget");
+static const Identifier tsAutoOutputKey ("tsAutoOutput");
 
 static constexpr double tsPresenceIntervalMs = 3000.0;
 
@@ -10329,6 +10330,81 @@ void SonobusAudioProcessor::setOutputDevice(bool flag)
     tsUpdateOwnPresence();
     tsRolesTick();
     tsSendPresenceQueries(); // tell the others right away
+}
+
+void SonobusAudioProcessor::setOutputDeviceByUser(bool flag)
+{
+    mTsAutoOut = {};
+    setOutputDevice(flag);
+}
+
+bool SonobusAudioProcessor::getAutoOutputEnabled() const
+{
+    return (bool) mGlobalState.getProperty(tsAutoOutputKey, true);
+}
+
+void SonobusAudioProcessor::setAutoOutputEnabled(bool flag)
+{
+    mGlobalState.setProperty(tsAutoOutputKey, flag, nullptr);
+    storeGlobalState();
+    if (!flag) mTsAutoOut = {};
+    tsUpdateOwnPresence();
+}
+
+tailsoncale::LocalOutputState SonobusAudioProcessor::getLocalOutputState() const
+{
+    const ScopedLock pl (mPresenceLock);
+    return mTsLocalOutput;
+}
+
+void SonobusAudioProcessor::tsPollLocalOutput()
+{
+    // message thread, every second; the OS is asked every other second
+    if (++mTsOutputPollCounter < 2) return;
+    mTsOutputPollCounter = 0;
+
+    const auto st = tailsoncale::queryLocalOutput();
+    bool changed;
+    {
+        const ScopedLock pl (mPresenceLock);
+        changed = st != mTsLocalOutput;
+        mTsLocalOutput = st;
+    }
+    if (!st.supported) return;
+    if (changed) tsUpdateOwnPresence();
+
+    if (!isOutputDevice()) mTsAutoOut = {};   // left the output role some other way
+
+    const auto event = mTsHpTransitions.update(st.headphones);
+#if JUCE_ANDROID
+    // sharing again needs the system consent screen on Android - never pop it up unasked
+    constexpr bool canRejoin = false;
+#else
+    const bool canRejoin = tailsoncale::SystemAudioCapture::isSupported();
+#endif
+    const auto action = tailsoncale::decideAutoOutput(event, getAutoOutputEnabled(), isOutputDevice(),
+                                                      isJoined(), canRejoin, mTsAutoOut);
+    switch (action) {
+        case tailsoncale::AutoOutputAction::ClaimOutput:
+        {
+            DBG("TailSONcale: headphones connected - becoming the output");
+            const auto keep = mTsAutoOut;   // setOutputDevice() leaves 'joined' first
+            setOutputDevice(true);
+            mTsAutoOut = keep;
+            break;
+        }
+        case tailsoncale::AutoOutputAction::ReleaseOutput:
+            DBG("TailSONcale: headphones gone - no longer the output");
+            setOutputDevice(false);
+            break;
+        case tailsoncale::AutoOutputAction::ReleaseOutputAndRejoin:
+            DBG("TailSONcale: headphones gone - sharing again");
+            setOutputDevice(false);
+            setJoined(true);
+            break;
+        case tailsoncale::AutoOutputAction::None:
+            break;
+    }
 }
 
 bool SonobusAudioProcessor::isJoined() const
@@ -10454,6 +10530,12 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     p.claim = tsOwnClaim();
     p.joined = isJoined();
     p.canSend = tailsoncale::SystemAudioCapture::isSupported();
+    p.autoOutput = getAutoOutputEnabled();
+    {
+        const ScopedLock pl (mPresenceLock);
+        p.headphones = mTsLocalOutput.headphones;
+        p.headphonesName = mTsLocalOutput.headphonesName;
+    }
     const String target = (p.joined && !p.isOutput) ? getJoinTarget() : String();
 
     const ScopedLock pl (mPresenceLock);
@@ -10542,7 +10624,11 @@ void SonobusAudioProcessor::tsRolesTick()
         }
         if (tailsoncale::shouldStepDown(tsOwnClaim(), newest)) {
             DBG("TailSONcale: another device became the output - stepping down");
+            const bool rejoin = tailsoncale::autoOutputSteppedDown(mTsAutoOut);
             setOutputDevice(false);
+            // it was sharing its audio before the headphones made it the output: share again,
+            // now to the new output
+            if (rejoin) setJoined(true);
             return;
         }
     }

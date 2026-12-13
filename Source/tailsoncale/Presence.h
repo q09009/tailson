@@ -33,6 +33,9 @@ struct PresenceInfo
     OutputClaim newestClaim;    // newest claim this device knows of (its own or someone else's)
     bool joined = false;
     bool canSend = false;       // this platform can capture and send its audio
+    bool headphones = false;    // headphones / earbuds are connected to it
+    juce::String headphonesName;
+    bool autoOutput = false;    // it becomes the output when headphones get connected to it
 
     juce::String toJson() const;
     static bool fromJson (const juce::String& json, PresenceInfo& out);

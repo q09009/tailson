@@ -4,7 +4,7 @@ Results below are **actual results** from 2026-12-08 on the development PC (Wind
 
 ## Automated
 
-`build\TailSONcaleTests_artefacts\Release\TailSONcaleTests.exe` — **PASS, 20 groups / 509 checks, 0 failures** (2026-12-13, incl. auto-reconnect policy and device roles)
+`build\TailSONcaleTests_artefacts\Release\TailSONcaleTests.exe` — **PASS, 28 groups / 547 checks, 0 failures** (2026-12-13, incl. auto-reconnect policy, device roles and automatic output switching)
 
 | Test | What it proves |
 |---|---|
@@ -19,6 +19,17 @@ Results below are **actual results** from 2026-12-08 on the development PC (Wind
 | ReconnectPolicy (7 cases) | invite backoff 2→4→8 s … capped at 60 s; nothing while up or unreachable; re-invite while reachable-but-not-accepted, backoff reset after success; after a silent gap: jittered drop (0.5–3 s), ≥ 1.5 s pause, re-invite; no drop if the other side already reconnected; jitter differs per device |
 
 Windows build with auto-reconnect: app launches and runs 10 s without crash; Android debug APK builds. Reconnect behaviour itself is **not tested on real devices** — use the procedure below.
+
+## Automatic output switching manual test (0.6.0)
+
+Status: **not tested with real earbuds.** Unit tests: `AutoOutputTests` (debounce, claim/release, rejoin, step-down) and presence JSON with headphone fields. `--output-probe` on this PC: `supported: 1`, default output *Voicemeeter Input*, headphones 0 (no Bluetooth audio device here).
+
+Needs the phone (P), a laptop or PC (L) and Bluetooth earbuds, TailSONcale on both, the setting on.
+1. Earbuds on P, P is the output, L joined and playing on P.
+2. Connect the earbuds to L (disconnect them from P). Within ~5 s: L shows *Headphones: …* and becomes the output, P steps down. Music on L now plays locally on the earbuds.
+3. Connect the earbuds back to P. P becomes the output, L steps down and joins again by itself, its audio plays on P.
+4. Disconnect the earbuds from L while L is the output (step 2): L stops being the output and joins again.
+5. Turn the setting off on L: connecting the earbuds to L does nothing.
 
 ## Device roles manual test (output / Join)
 

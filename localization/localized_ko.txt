@@ -673,6 +673,11 @@ countries: ko
 "Send Soundboard Playback to All" = "모두에게 사운드보드 재생 보내기"
 
 // TailSONcale
+"Tray icon not visible? On Windows 11 it starts in the hidden icons (^) next to the clock - drag it onto the taskbar to keep it visible." = "트레이 아이콘이 안 보이나요? Windows 11에서는 시계 옆 숨겨진 아이콘(^) 안에 있어요. 작업 표시줄로 끌어다 놓으면 항상 보여요."
+"Still running in the system tray. Right-click the tray icon to quit. If you do not see it, click ^ next to the clock." = "시스템 트레이에서 계속 실행 중입니다. 종료하려면 트레이 아이콘을 오른쪽 클릭하세요. 아이콘이 안 보이면 시계 옆 ^ 를 누르세요."
+"Become the output when headphones connect here" = "이 기기에 이어폰을 연결하면 출력 기기로 전환"
+"When Bluetooth earbuds or headphones are connected to this device, audio from your other devices moves here. When they are disconnected again, this device stops being the output." = "블루투스 이어폰이나 헤드폰을 이 기기에 연결하면 다른 기기들의 소리가 이 기기로 옮겨 옵니다. 연결을 끊으면 이 기기는 출력 기기에서 해제됩니다."
+"Headphones" = "이어폰"
 "Theme" = "테마"
 "Same as system" = "시스템 설정과 같게"
 "Dark" = "다크"
