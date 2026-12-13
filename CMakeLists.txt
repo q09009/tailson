@@ -36,9 +36,9 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(SonoBus VERSION 0.7.0)
+project(SonoBus VERSION 0.7.1)
 
-set(BUILDVERSION 700)
+set(BUILDVERSION 701)
 
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
@@ -656,6 +656,39 @@ sono_add_custom_plugin_target(SonoBus TailSON "${FormatsToBuild}" FALSE  "NBus")
 # add VSTi target
 sono_add_custom_plugin_target(SonoBusInst "SonoBusInstrument" "VST3" TRUE  "IBus")
 
+# JUCE's rule for <target>_resources.rc only depends on the icon, so a version
+# or product-name change never reached the exe's file properties. Make the .rc
+# depend on the Info.txt that JUCE rewrites at every configure.
+function(tailson_rc_follows_info target)
+    if (WIN32 AND TARGET ${target})
+        get_target_property(_code_dir ${target} JUCE_GENERATED_SOURCES_DIRECTORY)
+        get_target_property(_info_file ${target} JUCE_INFO_FILE)
+        if (_code_dir AND _info_file)
+            add_custom_command(OUTPUT "${_code_dir}/${target}_resources.rc"
+                DEPENDS "${_info_file}" APPEND)
+        endif()
+    endif()
+endfunction()
+tailson_rc_follows_info(SonoBus)
+tailson_rc_follows_info(SonoBusInst)
+
+# Older builds left SonoBus/TailSONcale executables next to TailSON; remove them
+# so packaging or launching the output folder can't pick up a stale app.
+if (TARGET SonoBus_Standalone AND (WIN32 OR UNIX AND NOT APPLE))
+    if (WIN32)
+        set(_tailson_stale_names SonoBus.exe TailSONcale.exe)
+    else()
+        set(_tailson_stale_names sonobus tailsoncale)
+    endif()
+    set(_tailson_stale_paths)
+    foreach(_n ${_tailson_stale_names})
+        list(APPEND _tailson_stale_paths "$<TARGET_FILE_DIR:SonoBus_Standalone>/${_n}")
+    endforeach()
+    add_custom_command(TARGET SonoBus_Standalone POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -f ${_tailson_stale_paths}
+        VERBATIM)
+endif()
+
 
 # ---- TailSON unit tests (no audio hardware / network needed) ----
 option(TAILSON_BUILD_TESTS "Build TailSON unit tests" ON)
@@ -675,4 +708,5 @@ if (TAILSON_BUILD_TESTS)
     target_link_libraries(TailSONTests PRIVATE
         juce::juce_core juce::juce_events juce::juce_data_structures juce::juce_audio_basics
         juce::juce_recommended_config_flags)
+    tailson_rc_follows_info(TailSONTests)
 endif()
