@@ -2,6 +2,7 @@
 #include "TailnetView.h"
 #include "../SonobusPluginProcessor.h"
 #include "DesktopIntegration.h"
+#include "Theme.h"
 
 namespace tailsoncale {
 
@@ -105,6 +106,11 @@ TailnetView::~TailnetView()
     stopTimer();
 }
 
+void TailnetView::lookAndFeelChanged()
+{
+    rebuildRows();
+}
+
 void TailnetView::paint (juce::Graphics& g)
 {
     if (! embedded)
@@ -126,34 +132,47 @@ void TailnetView::resized()
         captureToggle.setBounds (r.removeFromTop (26));
         captureStatusLabel.setBounds (r.removeFromTop (36));
     }
-    approvalToggle.setBounds (r.removeFromTop (26));
-    autoReconnectToggle.setBounds (r.removeFromTop (26));
+    const int toggleH = embedded ? 34 : 26;
+    r.removeFromTop (embedded ? 4 : 0);
+    approvalToggle.setBounds (r.removeFromTop (toggleH));
+    autoReconnectToggle.setBounds (r.removeFromTop (toggleH));
     if (closeToTrayToggle.isVisible())
     {
-        closeToTrayToggle.setBounds (r.removeFromTop (26));
-        launchAtLoginToggle.setBounds (r.removeFromTop (26));
+        closeToTrayToggle.setBounds (r.removeFromTop (toggleH));
+        launchAtLoginToggle.setBounds (r.removeFromTop (toggleH));
     }
-    r.removeFromTop (6);
-    addLabel.setBounds (r.removeFromTop (20));
-    auto addRow = r.removeFromTop (28);
-    addButton.setBounds (addRow.removeFromRight (90));
-    addRow.removeFromRight (6);
+    r.removeFromTop (embedded ? 12 : 6);
+    addLabel.setBounds (r.removeFromTop (22));
+    auto addRow = r.removeFromTop (embedded ? 34 : 28);
+    addButton.setBounds (addRow.removeFromRight (100));
+    addRow.removeFromRight (8);
     addressEditor.setBounds (addRow);
-    r.removeFromTop (8);
+    r.removeFromTop (embedded ? 14 : 8);
     devicesLabel.setBounds (r.removeFromTop (22));
+    r.removeFromTop (embedded ? 4 : 0);
     viewport.setBounds (r);
 
-    const int rowH = 46;
-    rowContainer.setSize (viewport.getMaximumVisibleWidth(), juce::jmax (1, rows.size() * rowH));
+    const int rowH = embedded ? 62 : 46;
+    const int gap = embedded ? 8 : 2;
+    rowContainer.setSize (viewport.getMaximumVisibleWidth(), juce::jmax (1, rows.size() * (rowH + gap)));
     for (int i = 0; i < rows.size(); ++i)
-        rows[i]->setBounds (0, i * rowH, rowContainer.getWidth(), rowH - 2);
+        rows[i]->setBounds (0, i * (rowH + gap), rowContainer.getWidth(), rowH);
+}
+
+void TailnetView::Row::paint (juce::Graphics& g)
+{
+    if (auto* laf = dynamic_cast<TsLookAndFeel*> (&getLookAndFeel()))
+        drawCard (g, getLocalBounds(), laf->palette());
 }
 
 void TailnetView::Row::resized()
 {
-    auto r = getLocalBounds().reduced (2);
-    connect.setBounds (r.removeFromRight (80).reduced (2, 6));
-    approve.setBounds (r.removeFromRight (80).reduced (2, 6));
+    const bool themed = dynamic_cast<TsLookAndFeel*> (&getLookAndFeel()) != nullptr;
+    auto r = getLocalBounds().reduced (themed ? 12 : 2, themed ? 8 : 2);
+    const int bw = themed ? 92 : 80;
+    connect.setBounds (r.removeFromRight (bw).withSizeKeepingCentre (bw - 4, juce::jmin (32, r.getHeight())));
+    r.removeFromRight (themed ? 4 : 0);
+    approve.setBounds (r.removeFromRight (bw).withSizeKeepingCentre (bw - 4, juce::jmin (32, r.getHeight())));
     name.setBounds (r.removeFromTop (r.getHeight() / 2));
     detail.setBounds (r);
 }
@@ -244,6 +263,8 @@ void TailnetView::rebuildRows()
         row->name.setFont (juce::Font (14.0f, juce::Font::bold));
         row->detail.setText (detail, juce::dontSendNotification);
         row->detail.setFont (juce::Font (12.0f));
+        if (auto* laf = dynamic_cast<TsLookAndFeel*> (&getLookAndFeel()))
+            row->detail.setColour (juce::Label::textColourId, laf->palette().dim);
         row->approve.setButtonText (isApproved ? TRANS ("Revoke") : TRANS ("Approve"));
         row->connect.setButtonText (TRANS ("Connect"));
         row->connect.setEnabled (canConnect && ip.isNotEmpty());

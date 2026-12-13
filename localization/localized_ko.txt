@@ -673,6 +673,11 @@ countries: ko
 "Send Soundboard Playback to All" = "모두에게 사운드보드 재생 보내기"
 
 // TailSONcale
+"Theme" = "테마"
+"Same as system" = "시스템 설정과 같게"
+"Dark" = "다크"
+"Light" = "라이트"
+"Tailscale connected" = "Tailscale 연결됨"
 "Open TailSONcale" = "TailSONcale 열기"
 "Still running in the system tray. Right-click the tray icon to quit." = "시스템 트레이에서 계속 실행 중입니다. 종료하려면 트레이 아이콘을 오른쪽 클릭하세요."
 "Keep running in the system tray when the window is closed" = "창을 닫아도 시스템 트레이에서 계속 실행"
@@ -697,7 +702,6 @@ countries: ko
 "Make sure the Tailscale app is connected on this device" = "이 기기에서 Tailscale 앱이 연결되어 있는지 확인하세요"
 "Tailscale: not reachable ({error})" = "Tailscale: 연결할 수 없음 ({error})"
 "Tailscale: checking..." = "Tailscale: 확인 중..."
-"Tailscale connected" = "Tailscale 연결됨"
 "starting capture..." = "캡처 시작 중..."
 "audio playing" = "소리 재생 중"
 "silent" = "무음"

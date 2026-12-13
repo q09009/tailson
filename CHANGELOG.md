@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1] — New look, light theme (2026-12-13)
+
+### Changed
+* Main screen and Settings restyled: cards, initials avatars with a status dot, switch-style toggles, rounded buttons and lists, a Tailscale status chip.
+* Light and dark theme. By default it follows the system setting; **Settings → Theme** can force light or dark.
+
 ## [0.5.0] — Tray, autostart, TailSONcale name (2026-12-13)
 
 ### Added
@@ -10,6 +16,7 @@
 
 ### Changed
 * The program is now called TailSONcale everywhere: `TailSONcale.exe` on Windows, `tailsoncale` on Linux, plugin/app name. Existing settings are kept (same settings folder).
+
 ## [0.4.1] — Android capture hint (2026-12-13)
 
 ### Changed

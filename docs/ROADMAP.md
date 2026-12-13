@@ -41,4 +41,4 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 ## UI redesign (cross-phase)
 * ✅ role-based main screen — this-device card (output toggle / Join), tailnet device list with roles, volume/mute for joined devices, one-time approval popup, Settings page. In use by the user on Windows + Android
 * ⬜ settings + statistics screens using real per-peer stats (settings currently reuse the SonoBus audio settings panel)
-* ⬜ light theme / theme toggle
+* ✅ new look (cards, avatars, switches, rounded controls) and light / dark theme following the system, with a manual choice in Settings (0.5.1). Checked by screenshots on Windows; Android not yet checked on a real phone

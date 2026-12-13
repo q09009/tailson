@@ -21,6 +21,7 @@ public:
     void resized() override;
     void paint (::juce::Graphics& g) override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override;
 
     /** asks the processor to connect to host (IP or MagicDNS name); approves it as well */
     void connectTo (const ::juce::String& hostOrIp, const ::juce::String& label);
@@ -35,6 +36,7 @@ private:
     {
         ::juce::Label name, detail;
         ::juce::TextButton approve, connect;
+        void paint (::juce::Graphics& g) override;
         void resized() override;
     };
 

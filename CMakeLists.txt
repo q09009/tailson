@@ -36,9 +36,9 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(SonoBus VERSION 0.5.0)
+project(SonoBus VERSION 0.5.1)
 
-set(BUILDVERSION 500)
+set(BUILDVERSION 501)
 
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
@@ -250,6 +250,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         ${PlatSourceFiles}
         Source/tailsoncale/CaptureFifo.h
         Source/tailsoncale/DesktopIntegration.h
+        Source/tailsoncale/Theme.h
         Source/tailsoncale/SystemAudioCapture.cpp
         Source/tailsoncale/SystemAudioCapture.h
         Source/tailsoncale/TailscaleStatus.cpp
