@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPLv3-or-later
+// TailSON - finds TailSON devices on the same local network (Wi-Fi) and learns their Tailscale address.
+//
+// Android: NSD / mDNS (NearbyDevices.java). Phones cannot list the tailnet, so this is how two phones
+//          that never met find each other at home. The addresses found are only queried with the usual
+//          presence message over Tailscale; a device that answers is remembered like any other.
+// Other platforms: not used (the tailscale CLI lists the tailnet).
+
+#pragma once
+
+#include <JuceHeader.h>
+
+namespace tailsoncale {
+
+struct LanDiscovery
+{
+    static bool isSupported();
+
+    /** Message thread, every few seconds. Starts announcing this device / searching on first use and
+        returns the Tailscale addresses of TailSON devices seen on the local network. */
+    static juce::StringArray poll (int port);
+
+    /** Stops announcing and searching. */
+    static void stop();
+
+    /** One address per line -> unique Tailscale IPv4 / IPv6 addresses (anything else dropped). */
+    static juce::StringArray parseAddresses (const juce::String& lines);
+};
+
+} // namespace tailsoncale

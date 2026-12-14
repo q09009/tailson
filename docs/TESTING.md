@@ -126,7 +126,8 @@ Manual Linux sender check: build per `docs/BUILD.md`, play music, run `--capture
 |---|---|
 | Two Android phones, never connected to each other, PC running `TailSON.exe` | **works** — each phone lists the other (passed along by the PC) |
 | Same, while the PC was running an old `SonoBus.exe` left in the build folder | phones did **not** see each other: the old exe has no peer passing. Since 0.7.1 the build deletes old `SonoBus.exe` / `TailSONcale.exe` next to `TailSON.exe` |
-| Two Android phones after a restart with the PC off (remembered devices) | **not checked yet** |
+| Two Android phones after a restart with the PC off (remembered devices) | **works** (user report) |
+| Two Android phones that never met, same Wi-Fi, no PC (0.7.2 NSD discovery) | **not checked yet** |
 | `TailSON.exe` file properties | product TailSON, version 0.7.1 (before 0.7.1 the version resource could stay at an older version) |
 | Settings copied from `%APPDATA%\SonoBus` to `%APPDATA%\TailSON`, old *start with Windows* entry moved | works on this PC (0.7.0) |
 

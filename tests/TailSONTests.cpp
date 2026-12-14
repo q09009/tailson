@@ -14,6 +14,7 @@
 #include "../Source/tailsoncale/AutoOutput.h"
 #include "../Source/tailsoncale/OutputDeviceMonitor.h"
 #include "../Source/tailsoncale/AudioInputPolicy.h"
+#include "../Source/tailsoncale/LanDiscovery.h"
 
 using namespace tailsoncale;
 
@@ -445,6 +446,35 @@ public:
     }
 };
 
+class LanDiscoveryTests : public juce::UnitTest
+{
+public:
+    LanDiscoveryTests() : juce::UnitTest ("LanDiscovery", "TailSON") {}
+
+    void runTest() override
+    {
+        using tailsoncale::LanDiscovery;
+        beginTest ("only unique Tailscale addresses are kept");
+        const auto a = LanDiscovery::parseAddresses ("100.101.102.103\n192.168.0.10\n\n  100.101.102.103 \n"
+                                                    "fd7a:115c:a1e0::1\nnot an ip\n100.200.1.1\n100.64.0.1\n");
+        expectEquals (a.size(), 3);
+        expectEquals (a[0], juce::String ("100.101.102.103"));
+        expectEquals (a[1], juce::String ("fd7a:115c:a1e0::1"));
+        expectEquals (a[2], juce::String ("100.64.0.1"));
+
+        beginTest ("empty input");
+        expect (LanDiscovery::parseAddresses ({}).isEmpty());
+
+        beginTest ("support matches platform");
+       #if JUCE_ANDROID
+        expect (LanDiscovery::isSupported());
+       #else
+        expect (! LanDiscovery::isSupported());
+        expect (LanDiscovery::poll (11000).isEmpty());
+       #endif
+    }
+};
+
 class AutoOutputTests : public juce::UnitTest
 {
 public:
@@ -534,6 +564,7 @@ static ReconnectPolicyTests reconnectPolicyTests;
 static PresenceTests presenceTests;
 static LaunchAtLoginTests launchAtLoginTests;
 static AutoOutputTests autoOutputTests;
+static LanDiscoveryTests lanDiscoveryTests;
 
 static int captureSmoke (bool expectSignal)
 {

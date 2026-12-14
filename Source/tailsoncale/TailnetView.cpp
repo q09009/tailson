@@ -50,6 +50,15 @@ TailnetView::TailnetView (SonobusAudioProcessor& p, bool embedded_) : processor 
     addAndMakeVisible (autoOutputToggle);
    #endif
 
+    if (LanDiscovery::isSupported())
+    {
+        lanDiscoveryToggle.setToggleState (processor.getLanDiscoveryEnabled(), juce::dontSendNotification);
+        lanDiscoveryToggle.setTooltip (TRANS ("Devices on the same Wi-Fi tell each other their Tailscale address, so phones that never met "
+                                              "find each other. Once connected they are remembered and found anywhere on your tailnet."));
+        lanDiscoveryToggle.onClick = [this] { processor.setLanDiscoveryEnabled (lanDiscoveryToggle.getToggleState()); };
+        addAndMakeVisible (lanDiscoveryToggle);
+    }
+
     if (LaunchAtLogin::isSupported() && ::juce::JUCEApplicationBase::isStandaloneApp())
     {
         closeToTrayToggle.setToggleState (processor.getCloseToTray(), juce::dontSendNotification);
@@ -152,6 +161,8 @@ void TailnetView::resized()
     autoReconnectToggle.setBounds (r.removeFromTop (toggleH));
     if (autoOutputToggle.isVisible())
         autoOutputToggle.setBounds (r.removeFromTop (toggleH));
+    if (lanDiscoveryToggle.isVisible())
+        lanDiscoveryToggle.setBounds (r.removeFromTop (toggleH));
     if (closeToTrayToggle.isVisible())
     {
         closeToTrayToggle.setBounds (r.removeFromTop (toggleH));

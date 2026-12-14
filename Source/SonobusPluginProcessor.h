@@ -27,6 +27,7 @@
 #include "tailsoncale/TailscaleStatus.h"
 #include "tailsoncale/AutoOutput.h"
 #include "tailsoncale/OutputDeviceMonitor.h"
+#include "tailsoncale/LanDiscovery.h"
 #include "tailsoncale/SettingsLocation.h"
 
 typedef MVerb<float> MVerbFloat;
@@ -727,6 +728,9 @@ public:
     void setAutoOutputEnabled(bool flag);
     /** last polled local output (headphones etc.), see tailsoncale/OutputDeviceMonitor.h */
     tailsoncale::LocalOutputState getLocalOutputState() const;
+    /** find TailSON devices on the same Wi-Fi (Android, see tailsoncale/LanDiscovery.h) */
+    bool getLanDiscoveryEnabled() const;
+    void setLanDiscoveryEnabled(bool flag);
     bool isJoined() const;
     /** returns false if this platform cannot share its audio */
     bool setJoined(bool flag);
@@ -1389,6 +1393,7 @@ private:
     std::map<String, double> mTsHeardOf;
     StringArray mTsKnownPeers;
     bool mTsKnownPeersDirty = false;
+    StringArray mTsLanFound;                      // Tailscale addresses seen on the same Wi-Fi, guarded by mPresenceLock
     std::atomic<juce::int64> mTsDeviceId { 0 };
     Atomic<bool> mTsRestrictSend { false };       // roles decide which peers get our audio
     double mTsLastQueryMs = 0;

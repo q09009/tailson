@@ -48,6 +48,7 @@ private:
     ::juce::ToggleButton approvalToggle { TRANS ("Only accept approved devices") };
     ::juce::ToggleButton autoReconnectToggle { TRANS ("Reconnect automatically (sleep, restart, network change)") };
     ::juce::ToggleButton autoOutputToggle { TRANS ("Become the output when headphones connect here") };
+    ::juce::ToggleButton lanDiscoveryToggle { TRANS ("Find TailSON devices on the same Wi-Fi") };
     ::juce::ToggleButton closeToTrayToggle { TRANS ("Keep running in the system tray when the window is closed") };
     ::juce::ToggleButton launchAtLoginToggle { TRANS ("Start with Windows (in the tray)") };
     ::juce::TextButton refreshButton { TRANS ("Refresh") };

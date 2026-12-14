@@ -10292,6 +10292,7 @@ static const Identifier tsClaimIdKey ("tsClaimId");
 static const Identifier tsJoinedKey ("tsJoined");
 static const Identifier tsJoinTargetKey ("tsJoinTarget");
 static const Identifier tsAutoOutputKey ("tsAutoOutput");
+static const Identifier tsLanDiscoveryKey ("tsLanDiscovery");
 
 static constexpr double tsPresenceIntervalMs = 3000.0;
 static const Identifier tsKnownPeersKey ("tsKnownPeers");
@@ -10378,6 +10379,22 @@ tailsoncale::LocalOutputState SonobusAudioProcessor::getLocalOutputState() const
 {
     const ScopedLock pl (mPresenceLock);
     return mTsLocalOutput;
+}
+
+bool SonobusAudioProcessor::getLanDiscoveryEnabled() const
+{
+    return (bool) mGlobalState.getProperty(tsLanDiscoveryKey, true);
+}
+
+void SonobusAudioProcessor::setLanDiscoveryEnabled(bool flag)
+{
+    mGlobalState.setProperty(tsLanDiscoveryKey, flag, nullptr);
+    storeGlobalState();
+    if (!flag) {
+        tailsoncale::LanDiscovery::stop();
+        const ScopedLock pl (mPresenceLock);
+        mTsLanFound.clear();
+    }
 }
 
 void SonobusAudioProcessor::tsPollLocalOutput()
@@ -10595,6 +10612,7 @@ void SonobusAudioProcessor::tsSendPresenceQueries()
             it = (now - it->second > tsHeardOfForgetMs) ? mTsHeardOf.erase(it) : std::next(it);
         for (const auto & [a, t] : mTsHeardOf) candidates.addIfNotAlreadyThere(a);
         for (const auto & a : mTsKnownPeers) candidates.addIfNotAlreadyThere(a);
+        for (const auto & a : mTsLanFound) candidates.addIfNotAlreadyThere(a);
     }
     for (const auto & a : getAllApprovedAddresses()) candidates.addIfNotAlreadyThere(a);
 
@@ -10736,6 +10754,13 @@ void SonobusAudioProcessor::tsRolesTick()
 
     if (now - mTsLastQueryMs >= tsPresenceIntervalMs) {
         mTsLastQueryMs = now;
+        if (tailsoncale::LanDiscovery::isSupported() && getLanDiscoveryEnabled()) {
+            StringArray lan;
+            for (const auto & a : tailsoncale::LanDiscovery::poll(DEFAULT_UDP_PORT))
+                if (!isAddressBlocked(a)) lan.add(a);
+            const ScopedLock pl (mPresenceLock);
+            mTsLanFound = lan;
+        }
         tsSendPresenceQueries();
     }
 
