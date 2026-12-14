@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## [0.7.2] — Phones find each other on the same Wi-Fi, Linux fixes (2026-12-14)
+
+### Added
+* Android: phones and tablets on the same Wi-Fi find each other without a PC. Each device announces its Tailscale address on the local network (Android NSD / mDNS, service `_tailson._udp`) and asks the devices it sees with the usual presence message over Tailscale. A device that answers is remembered, so it is found again later on any network. Only the Tailscale address is announced (no name, no audio). Setting: *Find TailSON devices on the same Wi-Fi* (on by default).
 
 ### Fixed
 * Linux: with a Korean, Japanese or Chinese system language no text was drawn at all (no font was found for the placeholder sans-serif name). These languages now use the bundled Go Noto Kurrent font.

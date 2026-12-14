@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPLv3-or-later
+#include "LanDiscovery.h"
+#include "TailscaleStatus.h"
+
+#if JUCE_ANDROID
+ #include "juce_core/native/juce_BasicNativeHeaders.h"
+ #include "juce_core/native/juce_JNIHelpers_android.h"
+
+namespace juce {
+ #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
+    STATICMETHOD (poll, "poll", "(Landroid/content/Context;I)Ljava/lang/String;") \
+    STATICMETHOD (stop, "stop", "()V")
+ DECLARE_JNI_CLASS (TailsonNearbyDevices, "com/sonosaurus/sonobus/NearbyDevices")
+ #undef JNI_CLASS_MEMBERS
+}
+#endif
+
+namespace tailsoncale {
+
+juce::StringArray LanDiscovery::parseAddresses (const juce::String& lines)
+{
+    juce::StringArray out;
+    for (auto a : juce::StringArray::fromLines (lines))
+    {
+        a = a.trim();
+        if (TailscaleStatus::isTailscaleAddress (a)) out.addIfNotAlreadyThere (a);
+    }
+    return out;
+}
+
+#if JUCE_ANDROID
+
+bool LanDiscovery::isSupported() { return true; }
+
+juce::StringArray LanDiscovery::poll (int port)
+{
+    auto* env = juce::getEnv();
+    auto context = juce::getAppContext();
+    if (env == nullptr || context.get() == nullptr) return {};
+
+    juce::LocalRef<jstring> result ((jstring) env->CallStaticObjectMethod (juce::TailsonNearbyDevices,
+                                                                           juce::TailsonNearbyDevices.poll,
+                                                                           context.get(), (jint) port));
+    if (env->ExceptionCheck())
+    {
+        env->ExceptionClear();
+        return {};
+    }
+    return parseAddresses (result.get() != nullptr ? juce::juceString (result.get()) : juce::String());
+}
+
+void LanDiscovery::stop()
+{
+    if (auto* env = juce::getEnv())
+    {
+        env->CallStaticVoidMethod (juce::TailsonNearbyDevices, juce::TailsonNearbyDevices.stop);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+}
+
+#else
+
+bool LanDiscovery::isSupported() { return false; }
+juce::StringArray LanDiscovery::poll (int) { return {}; }
+void LanDiscovery::stop() {}
+
+#endif
+
+} // namespace tailsoncale

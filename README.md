@@ -21,7 +21,7 @@ It is a free, GPL-licensed fork of [SonoBus](https://github.com/sonosaurus/sonob
 |---|---|---|
 | Share system audio | ✅ WASAPI process loopback (does not re-capture its own output) | ✅ Android 10+, media/game audio of apps that allow capture (consent each time sharing starts; some apps and patched builds block it) |
 | Receive & play (incl. Bluetooth) | ✅ | ✅ verified (Windows → Android → Galaxy Buds) |
-| Find other devices | ✅ via `tailscale status` + presence | ✅ through devices it has met or that others know (first time: add one by IP) |
+| Find other devices | ✅ via `tailscale status` + presence | ✅ on the same Wi-Fi, through devices it has met or that others know (otherwise first time: add one by IP) |
 | Tray / start with Windows | ✅ | — (foreground service notification) |
 | Switch output when headphones connect | 🟡 implemented, not yet tested with real earbuds | 🟡 same |
 

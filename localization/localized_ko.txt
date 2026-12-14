@@ -677,6 +677,8 @@ countries: ko
 "Still running in the system tray. Right-click the tray icon to quit. If you do not see it, click ^ next to the clock." = "시스템 트레이에서 계속 실행 중입니다. 종료하려면 트레이 아이콘을 오른쪽 클릭하세요. 아이콘이 안 보이면 시계 옆 ^ 를 누르세요."
 "Become the output when headphones connect here" = "이 기기에 이어폰을 연결하면 출력 기기로 전환"
 "When Bluetooth earbuds or headphones are connected to this device, audio from your other devices moves here. When they are disconnected again, this device stops being the output." = "블루투스 이어폰이나 헤드폰을 이 기기에 연결하면 다른 기기들의 소리가 이 기기로 옮겨 옵니다. 연결을 끊으면 이 기기는 출력 기기에서 해제됩니다."
+"Find TailSON devices on the same Wi-Fi" = "같은 Wi-Fi의 TailSON 기기 찾기"
+"Devices on the same Wi-Fi tell each other their Tailscale address, so phones that never met find each other. Once connected they are remembered and found anywhere on your tailnet." = "같은 Wi-Fi에 있는 기기끼리 Tailscale 주소를 알려 주어, 처음 만나는 폰끼리도 서로 찾습니다. 한 번 연결되면 기억되어 tailnet 어디서든 다시 찾습니다."
 "Headphones" = "이어폰"
 "Theme" = "테마"
 "Same as system" = "시스템 설정과 같게"

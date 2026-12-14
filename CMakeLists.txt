@@ -36,9 +36,9 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(SonoBus VERSION 0.7.1)
+project(SonoBus VERSION 0.7.2)
 
-set(BUILDVERSION 701)
+set(BUILDVERSION 702)
 
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
@@ -262,6 +262,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/tailsoncale/AutoOutput.h
         Source/tailsoncale/OutputDeviceMonitor.cpp
         Source/tailsoncale/OutputDeviceMonitor.h
+        Source/tailsoncale/LanDiscovery.cpp
+        Source/tailsoncale/LanDiscovery.h
         Source/tailsoncale/TailnetView.cpp
         Source/tailsoncale/TailnetView.h
         Source/tailsoncale/SimpleMainView.cpp
@@ -701,6 +703,7 @@ if (TAILSON_BUILD_TESTS)
         Source/tailsoncale/AutoReconnect.cpp
         Source/tailsoncale/Presence.cpp
         Source/tailsoncale/OutputDeviceMonitor.cpp
+        Source/tailsoncale/LanDiscovery.cpp
         Source/tailsoncale/SystemAudioCapture.cpp)
     target_compile_definitions(TailSONTests PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1

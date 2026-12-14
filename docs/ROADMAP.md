@@ -29,7 +29,8 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 ## Phase 3 — Automation
 * ⬜ playback detection → send only when audio is present (capture already reports silence)
 * ✅ device discovery: tailnet devices from `tailscale status` (Windows/Linux) + presence answers show which ones run TailSON
-* ✅ discovery on Android (0.6.1): devices pass along the TailSON devices they hear from and remember the ones that answered. Verified with two phones finding each other through the PC; finding each other again with the PC off (remembered) not checked yet
+* ✅ discovery on Android (0.6.1): devices pass along the TailSON devices they hear from and remember the ones that answered. Verified with two phones finding each other through the PC, and again with the PC off (remembered)
+* 🟡 same-Wi-Fi discovery on Android (0.7.2): NSD / mDNS announces the Tailscale address, so phones that never met find each other without a PC. Not tested on phones yet
 * 🟡 headphone / Bluetooth output detection, polled every 2 s (Windows: default playback device via MMDevice API; Android: `AudioManager.getDevices`). Linux: not yet. Not tested with real earbuds yet
 * 🟡 automatic output switching: connecting headphones makes that device the output, disconnecting them gives it back (0.6.0, setting on by default). Not tested with real earbuds yet
 * 🟡 Windows: follows the default playback device while TailSON plays to the default (e.g. earbuds connected to the PC)
@@ -41,7 +42,7 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * ⬜ silence suppression on the wire, battery tuning, adaptive buffer improvements, 8 h soak tests
 
 ## Phase 5 — Cross-platform
-* 🟡 Linux sender: PulseAudio/PipeWire monitor capture implemented, CI build + capture test on Ubuntu 24.04; real desktop test pending
+* ✅ Linux sender: PulseAudio/PipeWire monitor capture, CI build + capture test on Ubuntu 24.04; used on a real KDE / PipeWire desktop (0.7.2 fixes: CJK font, PipeWire stutter, desktop scale)
 * ⬜ macOS (ScreenCaptureKit audio, 13+), iOS receive-only, Linux packaging (AppImage/.deb)
 
 ## UI redesign (cross-phase)
