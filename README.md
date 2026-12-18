@@ -30,9 +30,9 @@ Linux sender: experimental. macOS / iOS: not yet. Read [docs/KNOWN_LIMITATIONS.m
 ## Quick start
 
 1. Install Tailscale on every device and log in to the same tailnet.
-2. Install TailSON on every device. It listens on UDP **11000** (tailnet addresses only for the device-role messages).
-3. On the device you listen on (e.g. the phone with the earbuds) tick **Use this device as the output**. Only one device is the output; turning it on elsewhere moves it.
-4. On every computer (or Android 10+ phone) you want to hear, press **Join** (a phone asks for screen/audio capture consent — choose the whole screen; only audio is sent). The output asks once *"X wants to join"* → **Allow**. From then on it is automatic, also after restarts.
+2. Install TailSON on every device. It listens on UDP **11000** (Tailscale IPv4 on Windows, Linux and Android).
+3. On the device you listen on (e.g. the phone with the earbuds) tick **Use this device as the output**. Confirm a new output on each device that should follow it.
+4. On every computer (or Android 10+ phone) you want to hear, press **Join** (a phone asks for screen/audio capture consent — choose the whole screen; only audio is sent). On the sender, approve the output once, including after upgrading from 0.7.2. The output asks once *"X wants to join"* → **Allow**. From then on it is automatic, also after restarts.
 5. Play something on the joined devices.
 
 The home screen lists the devices on your tailnet with their role (Output / Joined / TailSON open / Online / Offline). On the output, joined devices get a volume slider and mute. **Settings** has manual add by IP / MagicDNS name, approvals, auto-reconnect, automatic output switching, theme, audio settings and **Advanced** (the full SonoBus mixer).

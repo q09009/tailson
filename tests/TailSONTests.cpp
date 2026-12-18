@@ -15,6 +15,7 @@
 #include "../Source/tailsoncale/OutputDeviceMonitor.h"
 #include "../Source/tailsoncale/AudioInputPolicy.h"
 #include "../Source/tailsoncale/LanDiscovery.h"
+#include "../Source/tailsoncale/DevicePolicy.h"
 
 using namespace tailsoncale;
 
@@ -557,6 +558,98 @@ public:
     }
 };
 
+class DevicePolicyTests : public juce::UnitTest
+{
+public:
+    DevicePolicyTests() : juce::UnitTest ("DevicePolicy", "TailSON") {}
+
+    void runTest() override
+    {
+        const juce::String phone ("100.65.1.2"), tablet ("100.65.1.3");
+        DevicePolicy access;
+        PresenceTable presence;
+        using Kind = JoinDecision::Kind;
+        auto decide = [&] (const juce::String& target) {
+            return decideJoin (true, false, target, presence.trustedOutputs (access.outputs, 500), 500);
+        };
+
+        beginTest ("discovery and incoming approval cannot grant output consent");
+        presence.update (phone, PresenceTests::output ("phone", 1, 100), 10);
+        expectEquals (presence.currentOutput (500), phone);
+        expect (! access.mayConnect (phone));
+        expect (decide ({}).kind == Kind::Stay);
+        expect (access.approve (phone, false));
+        expect (access.mayConnect (phone));
+        expect (! access.mayRoute (phone, true, phone));
+        expect (decide ({}).kind == Kind::Stay);
+        expect (access.approve (phone, true));
+        expect (decide ({}).target == phone);
+        expect (access.mayRoute (phone, true, phone));
+
+        beginTest ("automatic handoff requires a fresh direct claim from a trusted output");
+        presence.update (tablet, PresenceTests::output ("tablet", 2, 200), 100);
+        expect (decide (phone).kind == Kind::Stay);
+        auto news = PresenceTests::output ("phone", 1, 100);
+        news.newestClaim = { 9000, 3 };
+        presence.update (phone, news, 101);
+        expect (presence.trustedOutputs (access.outputs, 500).newestClaim() == news.claim);
+        expect (access.approve (tablet, true));
+        expectEquals (decide (phone).target, tablet);
+        expect (! access.mayRoute (phone, true, tablet));
+        expect (access.mayRoute (tablet, true, tablet));
+        expect (presence.trustedOutputs (access.outputs, 15000).currentOutput (15000).isEmpty());
+        auto mismatch = PresenceTests::output ("tablet", 2, 200);
+        mismatch.claim.id = 3;
+        presence.update (tablet, mismatch, 102);
+        expect (decide (phone).kind == Kind::Stay);
+
+        beginTest ("revoke cancels routing and reconnect while preserving unrelated devices");
+        access.revoke (phone);
+        expect (! access.mayConnect (phone));
+        expect (! access.mayRoute (phone, true, phone));
+        expect (! access.mayRoute (phone, false, {}));
+        expect (access.mayConnect (tablet));
+        expect (decide ({}).kind == Kind::Stay);
+        expect (access.approve (phone, false));
+        expect (! access.mayRoute (phone, true, phone));
+
+        beginTest ("a blocked address stays out of discovery and cannot reapprove itself");
+        access.block (tablet);
+        presence.erase (tablet);
+        expect (! presence.addresses().contains (tablet));
+        expect (! access.mayConnect (tablet));
+        expect (! access.approve (tablet, true));
+        expect (! access.outputs.contains (tablet));
+        access.blocked.removeString (tablet);
+        expect (! access.mayConnect (tablet));
+
+        beginTest ("master and peer mute take precedence on every role tick");
+        for (bool route : { false, true })
+            for (bool muted : { false, true })
+                for (bool peer : { false, true })
+                    expect (DevicePolicy::canSend (route, muted, peer) == (route && !muted && peer));
+
+        beginTest ("queued invite, confirmed session, silence timeout and resumed session");
+        constexpr double gap = ReconnectPolicy::silentGapMs;
+        expect (! DevicePolicy::connected (false, 1, 2, gap));
+        expect (DevicePolicy::connected (true, 1, gap, gap));
+        expect (! DevicePolicy::connected (true, 1, gap + 1, gap));
+        expect (DevicePolicy::connected (true, gap + 2, gap + 3, gap));
+
+        beginTest ("only canonical Tailnet IPv4 destinations reach JUCE datagrams");
+        for (auto bad : { "", "127.0.0.1", "192.168.0.1", "100.63.255.255", "100.128.0.0",
+                          "100.64.1.999", "100.64.1", "100.64.01.1", "100.64.0.1:11000",
+                          "100.64.0.1 ", "::ffff:127.0.0.1", "fd7a:115c:a1e0::2" }) {
+            expect (TailscaleStatus::transportAddress (bad).isEmpty(), bad);
+            expect (! access.approve (bad, true), bad);
+        }
+        expect (! TailscaleStatus::isTailscaleAddress ("fd7a:115c:a1e0:garbage"));
+        expectEquals (TailscaleStatus::transportAddress ("::ffff:100.64.0.1"), juce::String ("100.64.0.1"));
+        expectEquals (TailscaleStatus::transportAddress ("100.127.255.255"), juce::String ("100.127.255.255"));
+    }
+};
+
+static DevicePolicyTests devicePolicyTests;
 static CaptureFifoTests captureFifoTests;
 static SoundServerBufferTests soundServerBufferTests;
 static TailscaleStatusTests tailscaleStatusTests;
@@ -592,6 +685,22 @@ static int captureSmoke (bool expectSignal)
 
 int main (int argc, char** argv)
 {
+    if (argc > 1 && juce::String (argv[1]) == "--tunnel-smoke")
+    {
+        const auto ip = TailscaleStatus::localTunnelAddress();
+        juce::DatagramSocket sender, receiver;
+        char payload[] = "TailSON";
+        char received[32] {};
+        juce::String host;
+        int port = 0;
+        const bool ok = ip.isNotEmpty() && sender.bindToPort (0, ip) && receiver.bindToPort (0, ip)
+            && sender.write (ip, receiver.getBoundPort(), payload, sizeof payload) == sizeof payload
+            && receiver.waitUntilReady (true, 2000) == 1
+            && receiver.read (received, sizeof received, false, host, port) == sizeof payload
+            && host == ip && port == sender.getBoundPort() && std::memcmp (payload, received, sizeof payload) == 0;
+        std::printf ("Local Tailscale UDP round trip: %s\n", ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
+    }
     if (argc > 1 && juce::String (argv[1]) == "--output-probe")
     {
         // what auto output switching sees right now (connect / disconnect headphones and run again)

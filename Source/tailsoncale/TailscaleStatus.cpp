@@ -4,11 +4,15 @@
 #if JUCE_WINDOWS
  #include <winsock2.h>
  #include <ws2tcpip.h>
+ #include <iphlpapi.h>
+ #pragma comment (lib, "iphlpapi.lib")
 #else
  #include <sys/types.h>
  #include <sys/socket.h>
  #include <netdb.h>
  #include <arpa/inet.h>
+ #include <ifaddrs.h>
+ #include <net/if.h>
 #endif
 
 namespace tailsoncale {
@@ -112,13 +116,58 @@ TailnetStatus TailscaleStatus::query (int timeoutMs)
 
 bool TailscaleStatus::isTailscaleAddress (const juce::String& ip)
 {
-    if (ip.startsWithIgnoreCase ("fd7a:115c:a1e0:")) return true;
-    juce::StringArray parts;
-    parts.addTokens (ip, ".", {});
-    if (parts.size() != 4) return false;
-    for (auto& s : parts) if (! s.containsOnly ("0123456789") || s.isEmpty()) return false;
-    const int a = parts[0].getIntValue(), b = parts[1].getIntValue();
-    return a == 100 && b >= 64 && b <= 127;
+    if (transportAddress (ip).isNotEmpty()) return true;
+    in6_addr addr {};
+    const unsigned char prefix[] { 0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0 };
+    return inet_pton (AF_INET6, ip.toRawUTF8(), &addr) == 1
+        && std::memcmp (&addr, prefix, sizeof prefix) == 0;
+}
+
+juce::String TailscaleStatus::transportAddress (const juce::String& ip)
+{
+    auto v4 = ip.startsWithIgnoreCase ("::ffff:") ? ip.substring (7) : ip;
+    in_addr addr {};
+    if (inet_pton (AF_INET, v4.toRawUTF8(), &addr) != 1
+        || (ntohl (addr.s_addr) & 0xffc00000u) != 0x64400000u) return {};
+    char text[INET_ADDRSTRLEN] {};
+    return inet_ntop (AF_INET, &addr, text, sizeof text) && v4 == text ? v4 : juce::String();
+}
+
+juce::String TailscaleStatus::localTunnelAddress()
+{
+    juce::String ip;
+    auto consider = [&ip] (const sockaddr* sa) {
+        if (ip.isNotEmpty() || ! sa || sa->sa_family != AF_INET) return;
+        char text[INET_ADDRSTRLEN] {};
+        if (inet_ntop (AF_INET, &reinterpret_cast<const sockaddr_in*> (sa)->sin_addr, text, sizeof text))
+            ip = transportAddress (text);
+    };
+   #if JUCE_WINDOWS
+    ULONG size = 0;
+    if (GetAdaptersAddresses (AF_INET, 0, nullptr, nullptr, &size) != ERROR_BUFFER_OVERFLOW) return {};
+    juce::HeapBlock<IP_ADAPTER_ADDRESSES> adapters;
+    adapters.malloc (size, 1);
+    if (GetAdaptersAddresses (AF_INET, 0, nullptr, adapters.get(), &size) != NO_ERROR) return {};
+    for (auto* a = adapters.get(); a; a = a->Next)
+        if (a->OperStatus == IfOperStatusUp && a->Description && juce::String (a->Description).startsWithIgnoreCase ("Tailscale"))
+            for (auto* u = a->FirstUnicastAddress; u; u = u->Next) consider (u->Address.lpSockaddr);
+   #else
+    ifaddrs* list = nullptr;
+    if (getifaddrs (&list) != 0) return {};
+    for (auto* a = list; a; a = a->ifa_next)
+    {
+        const juce::String name (a->ifa_name);
+        if ((a->ifa_flags & IFF_UP) && (name.startsWith ("tailscale")
+           #if JUCE_ANDROID
+            || name.startsWith ("tun")
+           #elif JUCE_MAC || JUCE_IOS
+            || name.startsWith ("utun")
+           #endif
+            )) consider (a->ifa_addr);
+    }
+    freeifaddrs (list);
+   #endif
+    return ip;
 }
 
 juce::String TailscaleStatus::resolveHost (const juce::String& hostIn)

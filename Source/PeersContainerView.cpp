@@ -2126,8 +2126,6 @@ void PeersContainerView::buttonClicked (Button* buttonThatWasClicked)
             int remport;
             processor.getRemotePeerAddressInfo(i, remhost, remport);
             processor.addBlockedAddress(remhost);
-
-            processor.removeRemotePeer(i, true);
             showSendOptions(di, false);
             return;
         }

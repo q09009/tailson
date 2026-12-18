@@ -72,7 +72,8 @@ bool PresenceInfo::fromJson (const juce::String& json, PresenceInfo& out)
     p.headphones = (bool) v.getProperty ("hp", false);
     if (p.headphones) p.headphonesName = v.getProperty ("hpn", {}).toString().substring (0, 64);
     p.autoOutput = (bool) v.getProperty ("auto", false);
-    if (auto* a = v.getProperty ("peers", {}).getArray())
+    const auto peersValue = v.getProperty ("peers", {});
+    if (auto* a = peersValue.getArray())
         for (const auto& e : *a)
         {
             if (p.peers.size() >= maxPeers) break;
@@ -121,6 +122,22 @@ juce::String PresenceTable::currentOutput (double nowMs) const
     return best;
 }
 
+PresenceTable PresenceTable::trustedOutputs (const juce::StringArray& trusted, double nowMs) const
+{
+    PresenceTable result;
+    for (const auto& [addr, e] : entries)
+    {
+        if (! trusted.contains (addr) || ! isRunning (addr, nowMs)) continue;
+        auto info = e.info;
+        // Discovery gossip is not authority to move a stream or release an output.
+        info.newestClaim = {};
+        if (! info.claim.isValid() || info.claim.id != info.deviceId) info.isOutput = false;
+        if (! info.isOutput) info.claim = {};
+        result.update (addr, info, e.lastSeenMs);
+    }
+    return result;
+}
+
 OutputClaim PresenceTable::newestClaim() const
 {
     OutputClaim n;
@@ -150,7 +167,8 @@ OutputClaim makeOutputClaim (juce::int64 nowWallMs, juce::int64 deviceId, const 
 {
     OutputClaim c;
     c.id = deviceId;
-    c.timeMs = juce::jmax (nowWallMs, newestSeen.timeMs + 1);
+    c.timeMs = juce::jmax (nowWallMs, newestSeen.timeMs < std::numeric_limits<juce::int64>::max()
+                                      ? newestSeen.timeMs + 1 : nowWallMs);
     return c;
 }
 

@@ -1,10 +1,19 @@
 # Testing
 
-Results below are **actual results** from 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
+Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
+
+## 0.7.3 verification on Windows (2026-12-18)
+
+* Windows Release executable and Android debug and unsigned release APKs built. All report 0.7.3. The debug APK signature verified.
+* Run TailSONTests with `--tunnel-smoke` for a local UDP round trip on the Tailscale adapter. Passed.
+* WASAPI process loopback with `--capture-smoke --expect-signal` and a short 440 Hz tone passed with peak 0.0214 and zero underruns.
+* A temporary two-processor test used separate settings and UDP ports on one PC with background discovery disabled. All 11 checks passed, including pending approval, handshake, AOO frames, mute, revocation and removal of the last remembered device on block.
+* For a cross-device check, upgrade a joined pair. Accept the output on the sender and verify incoming approval survives. Advertise a second output and decline it. Verify the first keeps playing. Approve the second after rejoining and check that master and peer mutes survive the switch. Revoke approval during playback, restart both apps and verify no automatic reconnection. Repeat with the VPN off and on.
+* Cross-device checks, Android runtime and Linux builds remain unverified for this revision.
 
 ## Automated
 
-`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 28 groups / 554 checks, 0 failures** (2026-12-13, incl. auto-reconnect policy, device roles and automatic output switching)
+`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 40 groups / 636 checks, 0 failures** (0.7.3, 2026-12-18, including approval, output handoff, mute, session expiry and tunnel address checks)
 
 | Test | What it proves |
 |---|---|

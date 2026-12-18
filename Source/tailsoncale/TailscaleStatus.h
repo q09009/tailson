@@ -60,6 +60,10 @@ public:
     /** true if the address is inside Tailscale's CGNAT range 100.64.0.0/10 or the fd7a:115c:a1e0::/48 ULA */
     static bool isTailscaleAddress (const ::juce::String& ip);
 
+    // JUCE's datagram socket is IPv4-only.
+    static ::juce::String transportAddress (const ::juce::String& ip);
+    static ::juce::String localTunnelAddress();
+
     /** Resolve a MagicDNS / host name to a numeric address (IPv4 preferred). Returns input if already numeric. Blocking. */
     static ::juce::String resolveHost (const ::juce::String& host);
 };

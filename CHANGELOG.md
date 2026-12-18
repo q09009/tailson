@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.3] — Device approval and audio routing (2026-12-18)
+
+* Reconnecting requires prior approval. Each output needs a separate confirmation before automatic switching. Existing incoming approvals survive the upgrade.
+* Revoking or blocking a device closes its sessions and cancels retries. Blocking also removes it from remembered devices, including the last entry.
+* Automatic routing respects master and device mutes. Connected status requires a confirmed session and recent traffic.
+* Windows, Linux and Android standalone audio uses the local Tailscale IPv4 address. Android Wi-Fi discovery remains available.
+* Fixed the latency reply lookup and a redundant Windows thread priority call that could raise an invalid handle exception.
+
 ## [0.7.2] — Phones find each other on the same Wi-Fi, Linux fixes (2026-12-14)
 
 ### Added
