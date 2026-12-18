@@ -64,6 +64,8 @@ public:
 
     juce::StringArray addresses() const;
     void forgetOld (double nowMs);
+    void erase (const juce::String& address) { entries.erase (address); }
+    PresenceTable trustedOutputs (const juce::StringArray& trusted, double nowMs) const;
 
 private:
     struct Entry { PresenceInfo info; double lastSeenMs = 0; };

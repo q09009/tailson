@@ -23,6 +23,7 @@
 #include "SoundboardChannelProcessor.h"
 #include "tailsoncale/SystemAudioCapture.h"
 #include "tailsoncale/AutoReconnect.h"
+#include "tailsoncale/DevicePolicy.h"
 #include "tailsoncale/Presence.h"
 #include "tailsoncale/TailscaleStatus.h"
 #include "tailsoncale/AutoOutput.h"
@@ -750,6 +751,10 @@ public:
     Array<PresenceEntry> getPresenceEntries() const;
     /** address of the device currently acting as output (empty if none known or if it is us) */
     String getCurrentOutputAddress() const;
+    String outputAwaitingConsent() const;
+    void approveOutput(const String& ip);
+    bool tailnetOnly() const { return mTsTailnetOnly; }
+    bool tunnelReady() const { return !mTsTailnetOnly || mTsBound.load(); }
     /** last result of `tailscale status` (refreshed in the background where the CLI exists) */
     tailsoncale::TailnetStatus getTailnetStatus() const;
     /** index of the remote peer connected from/to this address, -1 if none */
@@ -1371,6 +1376,20 @@ private:
     void tsMarkPeerHeard(RemotePeer * peer);
     void tsMarkSessionUp(RemotePeer * peer);
     void tsAutoReconnectTick();
+    void tsRefreshTunnel();
+    void tsLoadAccess();
+    void tsApplySendPolicy(RemotePeer* peer);
+    void tsRefreshSendPolicy();
+    tailsoncale::DevicePolicy mTsAccess; // guarded by mPresenceLock
+    StringArray mTsMutedPeers; // user choices survive reconnects within this session
+   #if JUCE_WINDOWS || JUCE_ANDROID || JUCE_LINUX
+    const bool mTsTailnetOnly = JUCEApplicationBase::isStandaloneApp();
+   #else
+    const bool mTsTailnetOnly = false;
+   #endif
+    std::atomic<bool> mTsBound { false };
+    String mTsBoundAddress;
+    int mTsNetworkPoll = 0;
     tailsoncale::ReconnectPolicy mReconnectPolicy;
     std::unique_ptr<Timer> mAutoReconnectTimer;
 

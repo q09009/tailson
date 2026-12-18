@@ -116,6 +116,8 @@ private:
     // ---- approval
     ApprovalPopup approval;
     ::juce::String approvalAddress;
+    bool approvingOutput = false;
+    std::set<::juce::String> declinedOutputs;
     std::set<::juce::String> deniedThisSession;
 
     // ---- settings page

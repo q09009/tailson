@@ -101,6 +101,7 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
 
     joinButton.setTooltip (TRANS ("Send this device's audio to the output device"));
     joinButton.onClick = [this] {
+        declinedOutputs.clear();
         processor.setJoined (! processor.isJoined());
         refreshAll();
     };
@@ -169,12 +170,16 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     approval.text.setJustificationType (juce::Justification::centred);
     approval.hint.setJustificationType (juce::Justification::centred);
     approval.allow.onClick = [this] {
-        if (approvalAddress.isNotEmpty()) processor.approveJoinRequest (approvalAddress);
+        if (approvingOutput) processor.approveOutput (approvalAddress);
+        else if (processor.getPendingApprovalAddresses().contains (approvalAddress))
+            processor.approveJoinRequest (approvalAddress);
         approvalAddress.clear();
         updateApproval();
     };
     approval.deny.onClick = [this] {
-        if (approvalAddress.isNotEmpty())
+        if (approvingOutput)
+            declinedOutputs.insert (approvalAddress);
+        else if (approvalAddress.isNotEmpty())
         {
             deniedThisSession.insert (approvalAddress);
             processor.clearPendingApproval (approvalAddress);
@@ -420,7 +425,9 @@ void SimpleMainView::showPage (Page p)
 void SimpleMainView::updateHeader()
 {
     juce::String s;
-    if (! hasTailscaleCli)
+    if (! processor.tunnelReady())
+        s = TRANS ("Waiting for Tailscale");
+    else if (! hasTailscaleCli)
         s = TRANS ("Make sure the Tailscale app is connected on this device");
     else if (! status.available)
         s = status.error.isNotEmpty() ? TRANS ("Tailscale: not reachable ({error})").replace ("{error}", status.error) : TRANS ("Tailscale: checking...");
@@ -532,7 +539,9 @@ void SimpleMainView::updateThisDevice()
             {
                 const int idx = processor.findRemotePeerIndexByAddress (target);
                 const auto name = nameForAddress (target);
-                if (idx >= 0 && processor.getRemotePeerConnected (idx) && processor.getRemotePeerSendActive (idx))
+                if (idx >= 0 && processor.getRemotePeerConnected (idx) && ! processor.getRemotePeerSendAllow (idx))
+                    s = TRANS ("Sending paused");
+                else if (idx >= 0 && processor.getRemotePeerConnected (idx) && processor.getRemotePeerSendActive (idx))
                     s = TRANS ("Sending to {name}").replace ("{name}", name) + " - " + captureText();
                 else
                     s = TRANS ("Connecting to {name}... (allow it on {name} if asked)").replace ("{name}", name);
@@ -632,7 +641,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
     {
         juce::StringArray parts;
         const int idx = it.peerIndex;
-        const bool connected = idx >= 0 && processor.getRemotePeerConnected (idx) && ! processor.isRemotePeerReconnecting (idx);
+        const bool connected = idx >= 0 && processor.getRemotePeerConnected (idx);
         auto pit = presence.find (ip);
         const bool running = pit != presence.end() && pit->second.running;
         auto tit = tailnetByIp.find (ip);
@@ -642,7 +651,8 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
         {
             it.order = 0; it.dot = pal().accent;
             parts.add (TRANS ("Output"));
-            if (ip == myTarget) parts.add (connected ? TRANS ("receiving this device's audio") : TRANS ("connecting..."));
+            if (ip == myTarget) parts.add (! connected ? TRANS ("connecting...")
+                : processor.getRemotePeerSendActive (idx) ? TRANS ("receiving this device's audio") : TRANS ("Sending paused"));
         }
         else if (running && pit->second.info.joined)
         {
@@ -782,20 +792,26 @@ void SimpleMainView::updateDevices()
 
 void SimpleMainView::updateApproval()
 {
+    const auto candidate = processor.outputAwaitingConsent();
+    const auto pending = processor.getPendingApprovalAddresses();
+    if (approvingOutput ? candidate != approvalAddress : !pending.contains (approvalAddress))
+        approvalAddress.clear();
     if (approvalAddress.isEmpty())
     {
-        for (auto& ip : processor.getPendingApprovalAddresses())
-            if (deniedThisSession.count (ip) == 0) { approvalAddress = ip; break; }
+        approvingOutput = candidate.isNotEmpty() && !declinedOutputs.count (candidate);
+        if (approvingOutput) approvalAddress = candidate;
+        else for (auto& ip : pending)
+            if (!deniedThisSession.count (ip)) { approvalAddress = ip; break; }
         if (approvalAddress.isNotEmpty())
         {
             const auto name = nameForAddress (approvalAddress);
-            approval.text.setText (TRANS ("{name} wants to join").replace ("{name}", name != approvalAddress ? name + " (" + approvalAddress + ")" : approvalAddress),
+            const auto prompt = approvingOutput ? TRANS ("Trust {name} as an output?") : TRANS ("{name} wants to join");
+            approval.text.setText (prompt.replace ("{name}", name != approvalAddress ? name + " (" + approvalAddress + ")" : approvalAddress),
                                    juce::dontSendNotification);
-            approval.hint.setText (TRANS ("Its audio will play on this device. You will only be asked once."), juce::dontSendNotification);
+            approval.hint.setText (approvingOutput ? TRANS ("When joined, this device can send audio to that output automatically.")
+                : TRANS ("Its audio will play on this device. You will only be asked once."), juce::dontSendNotification);
         }
     }
-    else if (! processor.getPendingApprovalAddresses().contains (approvalAddress))
-        approvalAddress.clear(); // approved or cleared elsewhere (Settings)
 
     const bool show = approvalAddress.isNotEmpty();
     if (approval.isVisible() != show)

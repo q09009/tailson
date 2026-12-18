@@ -34,6 +34,7 @@ TailnetView::TailnetView (SonobusAudioProcessor& p, bool embedded_) : processor 
     addAndMakeVisible (captureStatusLabel);
 
     approvalToggle.setToggleState (processor.getRequireDeviceApproval(), juce::dontSendNotification);
+    approvalToggle.setEnabled (! processor.tailnetOnly());
     approvalToggle.onClick = [this] { processor.setRequireDeviceApproval (approvalToggle.getToggleState()); };
     addAndMakeVisible (approvalToggle);
 
@@ -211,11 +212,13 @@ void TailnetView::connectTo (const juce::String& hostOrIp, const juce::String& l
     auto host = hostOrIp;
     // name resolution can block - do it off the message thread
     juce::Thread::launch ([safe, host, label, alive = alive] {
-        auto ip = TailscaleStatus::resolveHost (host);
+        const auto resolved = TailscaleStatus::resolveHost (host);
+        const auto ip = TailscaleStatus::transportAddress (resolved);
         juce::MessageManager::callAsync ([safe, ip, host, label, alive] {
             if (! alive->load() || safe == nullptr) return;
-            if (ip.isEmpty()) {
-                (safe->embedded ? safe->tsStateLabel : safe->captureStatusLabel).setText (TRANS ("Could not resolve {host}").replace ("{host}", host), juce::dontSendNotification);
+            if (ip.isEmpty() || safe->processor.isAddressBlocked (ip) || ! safe->processor.tunnelReady()) {
+                safe->tsStateLabel.setText (! safe->processor.tunnelReady() ? TRANS ("Waiting for Tailscale")
+                    : TRANS ("Use an unblocked Tailscale IPv4 address or MagicDNS name"), juce::dontSendNotification);
                 return;
             }
             // connecting to a device is an explicit approval of that device, and it is remembered

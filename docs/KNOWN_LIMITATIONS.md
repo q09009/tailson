@@ -36,6 +36,7 @@
 * Upstream SonoBus provides the Linux receive side; the TailSON simple screen on Linux has only been compiled, not looked at.
 
 ## Networking
+* Windows, Linux and Android standalone audio requires a Tailscale IPv4 adapter. Public SonoBus groups, LAN audio and IPv6-only connections are unavailable in this mode. Android identifies the VPN by a tun interface with a 100.64.0.0/10 address. Another VPN using the same range may match.
 * Approval is keyed by Tailscale IP. Tailscale IPs are stable per device but change if a device is removed and re-added to the tailnet.
 * `tailscale status` is polled every 10 s while the simple screen is visible; no polling otherwise.
 * Port 11000 must be free. If taken, SonoBus binds the next free port and peers must use `ip:port` — the Devices tab only connects to 11000.
@@ -46,7 +47,7 @@
 * Outage detection: no answer to the 2 s SonoBus ping for 7 s. A restart of the *other* app that finishes in under 7 s is not noticed; that stream stays silent until that side reconnects (it does if it is the side that pressed Connect).
 * "Network change" is detected only through that silence (no OS network-change notifications). A change that keeps pings flowing needs nothing; one that interrupts them for 7 s triggers a full reconnect.
 * If the other device muted or blocked you, the sender keeps retrying once per 60 s (one small UDP packet).
-* Devices you muted are not reconnected (re-inviting would undo the mute).
+* A muted send stays muted across automatic reconnection.
 * Off while connected to a SonoBus group server (only direct connections are managed).
 * **Not tested on real devices yet** (sleep/resume, phone app restart, Wi-Fi change, Tailscale down/up); the policy is covered by unit tests only.
 
@@ -56,7 +57,7 @@
 * Device discovery needs a starting point: on Windows/Linux the `tailscale` CLI lists tailnet peers. On Android the tailnet cannot be listed by apps (the Tailscale app offers no API to other apps, and tailnet addresses are not scannable), so a phone finds other TailSON devices through (a) devices that query it, (b) the list of TailSON devices any running device passes along (0.6.1), (c) devices it has heard from before (remembered) and (d) since 0.7.2 TailSON devices on the same Wi-Fi (Android NSD / mDNS). Two Android devices that have never met, are not on the same Wi-Fi and see no other running TailSON device: connect once by Tailscale IP / MagicDNS name - after that both remember each other.
 * Same-Wi-Fi discovery announces the device's Tailscale address (only that, no name and no audio) to everyone on the local network. Turn off *Find TailSON devices on the same Wi-Fi* in Settings on untrusted networks. Some routers / guest networks block mDNS between devices; then this path finds nothing. Whether mDNS works while the Tailscale VPN is on may depend on the phone (not tested yet).
 * Android can **Join** on Android 10+ (see *Android capture*); older Android versions are output-only.
-* Two devices turning output on within the same second: the claim with the later timestamp (then the higher random id) wins; device clocks that are minutes apart can make the "newest" choice surprising, but never leave two outputs.
+* Two devices turning output on within the same second: the claim with the later timestamp (then the higher random id) wins; device clocks that are minutes apart can make the "newest" choice surprising, and devices that have yet to approve each other can remain outputs.
 * Moving the output takes up to ~3–10 s for joined devices to follow (query interval + staleness).
 * While output or joined, a device sends only to its target. A device that is neither keeps the classic SonoBus behavior (Settings → Advanced).
 
