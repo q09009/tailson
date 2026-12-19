@@ -1004,7 +1004,8 @@ void SonobusAudioProcessor::tsRefreshDataPolicy()
 #if JUCE_ANDROID
     if (!mTsTailnetOnly) return;
     const bool wasUnmetered = mTsUnmetered;
-    mTsUnmetered = tailsoncale::LanDiscovery::unmeteredLocalNetwork();
+    mTsUnmetered = tailsoncale::LanDiscovery::unmeteredLocalNetwork(
+        mTsManualRole && (isJoined() || isOutputDevice()));
     const bool pause = !tailsoncale::DevicePolicy::allowTraffic(mTsUnmetered, mTsManualRole,
                                                                isJoined(), isOutputDevice());
     if (mTsDataPaused.exchange(pause) != pause) {

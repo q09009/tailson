@@ -2,6 +2,17 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.7.8 Android handoff alerts
+
+Run the standalone state tests from the repository root with a JDK.
+
+```
+javac -d build/handoff Source/android/java/com/sonosaurus/sonobus/DataHandoff.java tests/DataHandoffTest.java
+java -cp build/handoff com.sonosaurus.sonobus.DataHandoffTest
+```
+
+On Android, allow notifications and start a manual session on Wi-Fi. Lock the screen and switch to cellular. Check for one alert, continuing audio, and a working tap back into TailSON. Check that returning to Wi-Fi or ending the role clears the alert. Repeat for the opposite role. Check that starting directly on cellular, switching while idle and losing all connectivity do not trigger a cellular warning. With notifications denied, verify that capture consent and playback still work.
+
 ## 0.7.7 Android data checks
 
 Two Windows processors on local Tailscale ports simulated an output turning off while the sender had not learned of the change. The harness disabled discovery traffic and counted outgoing bytes at the former output after a short settling interval. With both roles off, 0.7.6 sent 298,364 bytes in 2.814 seconds (543 packets received by its peer). Under the same conditions 0.7.7 removed the peer and sent 0 bytes in 2.811 seconds. These are application measurements in a controlled test. Android carrier usage and VPN overhead still require device testing.

@@ -27,18 +27,36 @@ public class NearbyDevices
 {
     // A VPN can report several transports. Never infer Wi-Fi just because
     // a Wi-Fi interface exists alongside the active mobile connection.
-    public static boolean unmeteredLocalNetwork(Context context)
+    private static final DataHandoff handoff = new DataHandoff();
+
+    public static boolean unmeteredLocalNetwork(Context context, android.app.Activity activity, boolean manual)
     {
+        NetworkCapabilities caps = null;
         try {
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-            NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
-            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                    && !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-                    && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+            caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
         } catch (RuntimeException unavailable) {
-            return false;
+            // Treat missing capabilities as offline until the next poll.
         }
+        DataHandoff.Route route = DataHandoff.Route.OFFLINE;
+        if (caps != null) {
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+                route = DataHandoff.Route.CELLULAR;
+            else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+                route = DataHandoff.Route.LOCAL;
+            else
+                route = DataHandoff.Route.UNKNOWN;
+        }
+
+        DataHandoff.Action action = handoff.update(manual, route, SystemClock.elapsedRealtime());
+        if (manual && activity instanceof SonoBusActivity)
+            ((SonoBusActivity) activity).maybeRequestDataAlerts();
+        if (action != DataHandoff.Action.NONE)
+            DataAlert.show(context, action, route == DataHandoff.Route.CELLULAR);
+
+        return route == DataHandoff.Route.LOCAL
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
     }
 
     private static final String SERVICE_TYPE = "_tailson._udp.";

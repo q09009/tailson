@@ -39,6 +39,8 @@ The home screen lists the devices on your tailnet with their role (Output / Join
 
 On Android 0.7.7, TailSON pauses discovery and reconnects on mobile, metered or unknown networks until you press **Join** or select **Use this device as output**. A session you started manually stays active when switching from Wi-Fi to mobile data. To stop, leave or turn off output. Automatic headphone switching and roles restored at startup only work on confirmed unmetered Wi-Fi or Ethernet. A VPN can hide the network type. Update both endpoints so the sender also stops audio when the receiver goes silent.
 
+On Android 0.7.8, allow notifications for a warning when a manual session switches from Wi-Fi to cellular. Tap the warning to return to TailSON. Audio continues until you leave or disable output. If an active network hides its transport for three seconds after leaving Wi-Fi, TailSON warns that mobile data may be in use.
+
 Open **Statistics** to see traffic per device. Rates include control traffic, so a silent connection can still show a small transfer. The output remembers each approved device's volume and mute. Revoking the device removes these preferences.
 
 With both devices on 0.7.6 or later, **Statistics** shows a rolling 60-second estimate of one-way app delay. It includes the capture queue, codec framing, network, receive buffer and one output block. Choose **Measure audio RTT** to average three round trips through the audio engine. The test uses a dedicated signal and requires no microphone. Neither figure includes the Bluetooth headset or the time sound takes to reach your ears.

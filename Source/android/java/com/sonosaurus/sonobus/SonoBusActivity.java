@@ -204,6 +204,25 @@ public class SonoBusActivity   extends Activity
        }
 
 
+    private boolean alertsChecked;
+
+    void maybeRequestDataAlerts() {
+        if (alertsChecked || Build.VERSION.SDK_INT < 33 || !hasWindowFocus()
+                || isFinishing() || isDestroyed() || captureConsentPending || pendingCaptureData != null)
+            return;
+        alertsChecked = true;
+        String permission = android.Manifest.permission.POST_NOTIFICATIONS;
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+                || prefs.getBoolean("askedDataAlerts", false)) return;
+        try {
+            requestPermissions(new String[]{ permission }, 7078);
+            prefs.edit().putBoolean("askedDataAlerts", true).apply();
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "Cannot request data alerts", unavailable);
+        }
+    }
+
     public final void setForegroundServiceActive(boolean flag) 
     {
         if (sbService != null) {
