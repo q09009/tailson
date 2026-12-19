@@ -25,6 +25,7 @@
 #include "tailsoncale/AutoReconnect.h"
 #include "tailsoncale/DevicePolicy.h"
 #include "tailsoncale/StreamPolicy.h"
+#include "tailsoncale/LatencyDiagnostics.h"
 #include "tailsoncale/Presence.h"
 #include "tailsoncale/TailscaleStatus.h"
 #include "tailsoncale/AutoOutput.h"
@@ -708,6 +709,13 @@ public:
         double seconds = 0;
     };
     StreamStats streamStats(int index) const;
+    struct DelayStats {
+        tailsoncale::DelaySummary history;
+        double audioRoundTrip = 0; // -1 timed out, 0 not run
+        bool running = false;
+    };
+    DelayStats delayStats(int index) const;
+    bool startAudioProbe(const String& address);
     void setUiTheme(int theme);
     bool getAddressAutoReconnect(const String & ipaddr) const;
     void setAddressAutoReconnect(const String & ipaddr, bool flag);
@@ -767,6 +775,7 @@ public:
     String outputAwaitingConsent() const;
     void approveOutput(const String& ip);
     bool tailnetOnly() const { return mTsTailnetOnly; }
+    bool dataPaused() const { return mTsDataPaused.load(); }
     bool tunnelReady() const { return !mTsTailnetOnly || mTsBound.load(); }
     /** last result of `tailscale status` (refreshed in the background where the CLI exists) */
     tailsoncale::TailnetStatus getTailnetStatus() const;
@@ -1391,6 +1400,9 @@ private:
     void tsAutoReconnectTick();
     void tsRefreshTunnel();
     void tsLoadAccess();
+    std::atomic<float> mTsCaptureQueueMs { -1.0f };
+    void finishAudioProbes();
+    bool mTsProbesPending = false; // message thread only
     std::map<String, tailsoncale::DeviceMix> mTsDeviceMix; // mPresenceLock
     std::atomic<bool> mTsSkipSilence { true }, mTsBackground { false };
     void tsApplySendPolicy(RemotePeer* peer);
@@ -1403,6 +1415,9 @@ private:
    #else
     const bool mTsTailnetOnly = false;
    #endif
+    void tsRefreshDataPolicy();
+    bool mTsManualRole = false, mTsUnmetered = true;
+    std::atomic<bool> mTsDataPaused { false }, mTsRoleActive { false }, mTsSharing { false };
     std::atomic<bool> mTsBound { false };
     String mTsBoundAddress;
     int mTsNetworkPoll = 0;

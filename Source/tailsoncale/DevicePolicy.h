@@ -23,9 +23,14 @@ struct DevicePolicy
         return true;
     }
 
-    bool mayRoute (const juce::String& ip, bool restricted, const juce::String& target) const
+    bool mayRoute (const juce::String& ip, bool sharing, const juce::String& target) const
     {
-        return mayConnect (ip) && (! restricted || (ip == target && outputs.contains (ip)));
+        return sharing && ip == target && outputs.contains (ip) && mayConnect (ip);
+    }
+
+    static bool allowTraffic (bool unmeteredLocal, bool manual, bool joined, bool output)
+    {
+        return unmeteredLocal || (manual && (joined || output));
     }
 
     void revoke (const juce::String& ip)

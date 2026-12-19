@@ -3,11 +3,13 @@
 // and learns their Tailscale address. Apps cannot list the tailnet on Android, so this lets two phones
 // that never met find each other at home; once they have answered each other they are remembered and
 // found again anywhere on the tailnet. Only the Tailscale address is announced (service "_tailson._udp",
-// TXT "ts=100.x.y.z"); audio never goes over the local network. Needs no permission besides INTERNET.
+// TXT "ts=100.x.y.z"); audio never goes over the local network.
 
 package com.sonosaurus.sonobus;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.SystemClock;
@@ -23,6 +25,22 @@ import java.util.Map;
 
 public class NearbyDevices
 {
+    // A VPN can report several transports. Never infer Wi-Fi just because
+    // a Wi-Fi interface exists alongside the active mobile connection.
+    public static boolean unmeteredLocalNetwork(Context context)
+    {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    && !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     private static final String SERVICE_TYPE = "_tailson._udp.";
     private static final String SERVICE_NAME = "TailSON";
     private static final String KEY_ADDRESS = "ts";

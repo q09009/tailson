@@ -32,12 +32,16 @@ Linux sender: experimental. macOS / iOS: not yet. Read [docs/KNOWN_LIMITATIONS.m
 1. Install Tailscale on every device and log in to the same tailnet.
 2. Install TailSON on every device. It listens on UDP **11000** (Tailscale IPv4 on Windows, Linux and Android).
 3. On the device you listen on (e.g. the phone with the earbuds) tick **Use this device as the output**. Confirm a new output on each device that should follow it.
-4. On every computer (or Android 10+ phone) you want to hear, press **Join** (a phone asks for screen/audio capture consent — choose the whole screen; only audio is sent). On the sender, approve the output once, including after upgrading from 0.7.2. The output asks once *"X wants to join"* → **Allow**. From then on it is automatic, also after restarts.
+4. On every computer (or Android 10+ phone) you want to hear, press **Join** (a phone asks for screen/audio capture consent — choose the whole screen; only audio is sent). On the sender, approve the output once, including after upgrading from 0.7.2. The output asks once *"X wants to join"* → **Allow**. Approvals persist across restarts.
 5. Play something on the joined devices.
 
 The home screen lists the devices on your tailnet with their role (Output / Joined / TailSON open / Online / Offline). On the output, joined devices get a volume slider and mute. **Settings** has manual add by IP / MagicDNS name, approvals, auto-reconnect, automatic output switching, theme, audio settings and **Advanced** (the full SonoBus mixer).
 
+On Android 0.7.7, TailSON pauses discovery and reconnects on mobile, metered or unknown networks until you press **Join** or select **Use this device as output**. A session you started manually stays active when switching from Wi-Fi to mobile data. To stop, leave or turn off output. Automatic headphone switching and roles restored at startup only work on confirmed unmetered Wi-Fi or Ethernet. A VPN can hide the network type. Update both endpoints so the sender also stops audio when the receiver goes silent.
+
 Open **Statistics** to see traffic per device. Rates include control traffic, so a silent connection can still show a small transfer. The output remembers each approved device's volume and mute. Revoking the device removes these preferences.
+
+With both devices on 0.7.6 or later, **Statistics** shows a rolling 60-second estimate of one-way app delay. It includes the capture queue, codec framing, network, receive buffer and one output block. Choose **Measure audio RTT** to average three round trips through the audio engine. The test uses a dedicated signal and requires no microphone. Neither figure includes the Bluetooth headset or the time sound takes to reach your ears.
 
 After two seconds of digital silence, TailSON keeps the session alive and pauses audio packets. Disable **Settings → Pause audio transmission during silence** to stream continuously.
 

@@ -15,6 +15,7 @@ namespace tailsoncale {
 struct LanDiscovery
 {
     static bool isSupported();
+    static bool unmeteredLocalNetwork();
 
     /** Message thread, every few seconds. Starts announcing this device / searching on first use and
         returns the Tailscale addresses of TailSON devices seen on the local network. */
