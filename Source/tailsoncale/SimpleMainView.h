@@ -43,6 +43,12 @@ private:
     double lastStats = 0;
     ::juce::TextButton statsButton { TRANS ("Statistics") };
     ::juce::ToggleButton skipSilence { TRANS ("Pause audio transmission during silence") };
+   #if JUCE_ANDROID
+    ::juce::ToggleButton protect { TRANS ("Mute when headphones disconnect") };
+    ::juce::Label dataLabel, totalLabel;
+    ::juce::ComboBox warning;
+    ::juce::TextButton resetUsage { TRANS ("Reset total") };
+   #endif
     ::juce::Viewport statsViewport;
     struct StatsList : public Component
     {

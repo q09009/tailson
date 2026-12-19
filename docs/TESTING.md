@@ -2,6 +2,18 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.7.8 audio and data regressions
+
+The device policy tests exercise independent master and per-device mute, headset protection, stale audio callbacks, retry throttling, reduced discovery payloads, and data warning thresholds. For local integration, use two approved devices with a continuous test signal and the receive volume set low. Watch both endpoints in Statistics. Use metered Wi-Fi instead of a cellular plan for data tests.
+
+1. With a stream playing, interrupt traffic for over seven seconds and mute the output during the gap. Restore traffic. Verify silence from the first block. Repeat with unmute during the outage. A separately muted peer should stay muted.
+2. Interrupt traffic briefly around a mute or unmute action. Allow two ping periods for convergence. Audio traffic should stop while muted, with control traffic remaining. Verify the same after turning output off and on with a saved peer mute.
+3. Lock the phone while it is the output with no sender. Join from the PC. Verify playback without unlocking. With a stopped output device verify that incoming audio pauses and restarts when callbacks resume.
+4. On Android enable headphone protection and disconnect the headset during playback. Check immediate local mute on the route event and no automatic unmute on reconnect. Check default behavior with protection off.
+5. Start with fresh permissions and join. Test capture consent granted and denied, then notification permission denied. Repeat after a rapid leave and rejoin. Verify the previous projection callback cannot stop the new session.
+6. On metered Wi-Fi select a 10 MB warning in Statistics. Check that both send and receive count, only one threshold alert occurs, and returning to unmetered Wi-Fi pauses counting. End the role and start again to reset the session. Check that resetting the cumulative total leaves the current session intact.
+7. From a device without approval verify that discovery shares no personal name, headset, joined state or peer list. Check the approval prompt still identifies the output by its address. Confirm normal details after mutual approval.
+
 ## 0.7.8 Android handoff alerts
 
 Run the standalone state tests from the repository root with a JDK.

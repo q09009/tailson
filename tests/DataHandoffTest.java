@@ -39,6 +39,14 @@ public class DataHandoffTest {
         check(true, CELLULAR, 21000, NONE);
         check(true, LOCAL, 22000, NONE);
         check(true, CELLULAR, 23000, WARN);
+        check(false, UNKNOWN, 24000, CLEAR);
+        check(true, UNKNOWN, 25000, NONE);
+        check(true, UNKNOWN, 28000, WARN);
+        check(true, UNKNOWN, 32000, NONE);
+        check(true, LOCAL, 33000, CLEAR);
+        check(true, OFFLINE, 34000, NONE);
+        check(true, OFFLINE, 40000, NONE);
+        check(true, CELLULAR, 41000, WARN);
         System.out.println(count + " handoff checks passed");
     }
 }

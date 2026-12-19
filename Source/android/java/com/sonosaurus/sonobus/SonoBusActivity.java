@@ -55,6 +55,13 @@ public class SonoBusActivity   extends Activity
 
     private boolean inForeground = true;
 
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()))
+                NearbyDevices.onNoisy();
+        }
+    };
+
     @Override
     public final void onCreate (Bundle savedInstanceState)
     {
@@ -62,6 +69,11 @@ public class SonoBusActivity   extends Activity
 
         // call the native C++ class constructor
         constructNativeClass();
+        IntentFilter noisy = new IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= 33)
+            registerReceiver(noisyReceiver, noisy, Context.RECEIVER_NOT_EXPORTED);
+        else
+            registerReceiver(noisyReceiver, noisy);
         
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             Window window = getWindow();
@@ -78,6 +90,7 @@ public class SonoBusActivity   extends Activity
         if (BuildConfig.DEBUG) Log.d(TAG, "onDestroy");
 
         // call the native C++ class destructor
+        unregisterReceiver(noisyReceiver);
         destroyNativeClass();
 
         super.onDestroy();

@@ -29,7 +29,11 @@ public class NearbyDevices
     // a Wi-Fi interface exists alongside the active mobile connection.
     private static final DataHandoff handoff = new DataHandoff();
 
-    public static boolean unmeteredLocalNetwork(Context context, android.app.Activity activity, boolean manual)
+    static native void onNoisy();
+
+    // Return values match LanDiscovery::Network.
+    public static int network(Context context, android.app.Activity activity, boolean manual,
+                              boolean canPrompt, int warningMB)
     {
         NetworkCapabilities caps = null;
         try {
@@ -50,13 +54,18 @@ public class NearbyDevices
         }
 
         DataHandoff.Action action = handoff.update(manual, route, SystemClock.elapsedRealtime());
-        if (manual && activity instanceof SonoBusActivity)
+        if (manual && canPrompt && activity instanceof SonoBusActivity)
             ((SonoBusActivity) activity).maybeRequestDataAlerts();
         if (action != DataHandoff.Action.NONE)
-            DataAlert.show(context, action, route == DataHandoff.Route.CELLULAR);
+            DataAlert.show(context, action, route == DataHandoff.Route.CELLULAR, 0);
+        if (warningMB > 0)
+            DataAlert.show(context, DataHandoff.Action.WARN, false, warningMB);
 
-        return route == DataHandoff.Route.LOCAL
-                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        if (caps == null) return 5;
+        if (route == DataHandoff.Route.CELLULAR) return 3;
+        if (route == DataHandoff.Route.UNKNOWN) return 0;
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return 4;
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? 1 : 2;
     }
 
     private static final String SERVICE_TYPE = "_tailson._udp.";

@@ -39,7 +39,13 @@ The home screen lists the devices on your tailnet with their role (Output / Join
 
 On Android 0.7.7, TailSON pauses discovery and reconnects on mobile, metered or unknown networks until you press **Join** or select **Use this device as output**. A session you started manually stays active when switching from Wi-Fi to mobile data. To stop, leave or turn off output. Automatic headphone switching and roles restored at startup only work on confirmed unmetered Wi-Fi or Ethernet. A VPN can hide the network type. Update both endpoints so the sender also stops audio when the receiver goes silent.
 
-On Android 0.7.8, allow notifications for a warning when a manual session switches from Wi-Fi to cellular. Tap the warning to return to TailSON. Audio continues until you leave or disable output. If an active network hides its transport for three seconds after leaving Wi-Fi, TailSON warns that mobile data may be in use.
+On Android 0.7.8, allow notifications for a warning when a manual session switches from Wi-Fi to cellular. Tap the warning to return to TailSON. Audio continues until you leave or disable output. If the active network hides its transport for three seconds, TailSON warns that mobile data may be in use.
+
+The Android header shows network type and estimated session usage on mobile, metered and unidentified networks. **Statistics** shows the running total, a reset button and a session warning (100 MB by default, adjustable or off). This counts TailSON UDP traffic in both directions, including control packets. Network changes are sampled about once a second. VPN overhead, traffic outside TailSON and carrier accounting can differ. A warning does not stop playback.
+
+In Android **Settings**, enable **Mute when headphones disconnect** to mute incoming audio if Android reports a noisy route change or TailSON detects a disconnect. Unmute manually when ready. Devices can route sound to a speaker before delivering the event, so keep media volume low when testing.
+
+Update both devices for receive-state synchronization. A muted or stopped output asks the sender to pause audio. A small amount of control traffic continues. Before approval, TailSON only advertises a generic name and the output claim needed to request approval. A device address or name may still be visible through Tailscale.
 
 Open **Statistics** to see traffic per device. Rates include control traffic, so a silent connection can still show a small transfer. The output remembers each approved device's volume and mute. Revoking the device removes these preferences.
 

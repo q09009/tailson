@@ -608,6 +608,66 @@ public:
     void runTest() override
     {
         const juce::String phone ("100.65.1.2"), tablet ("100.65.1.3");
+        beginTest ("Mute and output readiness survive outages independently of per-device settings");
+        for (bool output : {false, true})
+            for (bool master : {false, true})
+                for (bool individual : {false, true})
+                    for (bool noisy : {false, true}) {
+                        const bool audible = output && !master && individual && !noisy;
+                        expect (DevicePolicy::canReceive (output, master, individual, noisy, 100, 101) == audible);
+                        expect (!DevicePolicy::canReceive (output, master, individual, noisy, 100, 1600));
+                        expect (DevicePolicy::canReceive (output, master, individual, noisy, 1600, 1601) == audible);
+                    }
+        expect (!DevicePolicy::canReceive (true, false, true, false, 0, 500));
+        expect (DevicePolicy::canReceive (true, false, true, false, 0xfffffff0u, 20));
+
+        beginTest ("Recover a lost invite or uninvite without repeating stable controls");
+        expect (DevicePolicy::retryReceive (false, 1, 0, 100, 2100));
+        expect (DevicePolicy::retryReceive (true, 0, 0, 100, 2100));
+        expect (!DevicePolicy::retryReceive (true, 0, 0, 100, 2099));
+        expect (!DevicePolicy::retryReceive (false, 0, 0, 100, 2100));
+        expect (!DevicePolicy::retryReceive (true, 1, 2050, 100, 2100));
+        expect (DevicePolicy::retryReceive (false, -1, 2000, 100, 2100));
+        expect (!DevicePolicy::retryReceive (false, -1, 2000, 100, 4500));
+
+        beginTest ("Unapproved discovery only carries the active output claim");
+        auto full = PresenceTests::output ("Private phone", 3, 1000);
+        full.headphones = full.autoOutput = full.canSend = true;
+        full.headphonesName = "Private headset";
+        full.peers.add (tablet);
+        full.newestClaim = { 2000, 9 };
+        PresenceInfo limited;
+        expect (PresenceInfo::fromJson (full.discoveryJson(), limited));
+        expect (limited.isOutput && limited.claim == full.claim && limited.deviceId == full.deviceId);
+        expect (limited.name != full.name && limited.peers.isEmpty() && !limited.newestClaim.isValid());
+        expect (!limited.headphones && !limited.canSend && !limited.autoOutput && limited.headphonesName.isEmpty());
+        full.isOutput = false;
+        full.joined = true;
+        expect (PresenceInfo::fromJson (full.discoveryJson(), limited));
+        expect (!limited.joined && !limited.claim.isValid() && limited.deviceId == 0);
+        expect (PresenceInfo::fromJson (full.toJson(), limited) && limited.headphones && limited.joined);
+
+        beginTest ("Metered traffic accumulates across handoffs and warns once per session");
+        DataUsage usage;
+        usage.add (100);
+        expect (usage.update (true, 10) == 0 && usage.session == 0);
+        usage.count = true;
+        usage.add (9999999);
+        expect (usage.update (true, 10) == 0);
+        usage.count = false;
+        usage.add (1000);
+        expect (usage.update (true, 10) == 0 && usage.session == 9999999);
+        usage.count = true;
+        usage.add (1);
+        expect (usage.update (true, 10) == 10);
+        usage.add (300);
+        expect (usage.update (true, 10) == 0 && usage.total == 10000300);
+        expect (usage.update (false, 10) == 0);
+        expect (usage.update (true, 10) == 0 && usage.session == 0 && usage.total == 10000300);
+        usage.add (10000000);
+        expect (usage.update (true, 0) == 0);
+        expect (usage.update (true, 10) == 10 && usage.total == 20000300);
+
         beginTest ("Metered and unknown networks require a current manual role");
         for (bool manual : {false, true})
             for (bool joined : {false, true})

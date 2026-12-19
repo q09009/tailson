@@ -41,6 +41,16 @@ struct PresenceInfo
     static constexpr int maxPeers = 24;
 
     juce::String toJson() const;
+    juce::String discoveryJson() const
+    {
+        // Only a live output needs an identity for the approval handshake.
+        PresenceInfo minimal;
+        minimal.name = "TailSON";
+        minimal.isOutput = isOutput;
+        minimal.deviceId = isOutput ? deviceId : 0;
+        if (isOutput) minimal.claim = claim;
+        return minimal.toJson();
+    }
     static bool fromJson (const juce::String& json, PresenceInfo& out);
 };
 

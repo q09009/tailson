@@ -15,7 +15,9 @@ namespace tailsoncale {
 struct LanDiscovery
 {
     static bool isSupported();
-    static bool unmeteredLocalNetwork(bool manualSession);
+    inline static std::atomic<bool> noisy { false };
+    enum Network { unknown, wifi, ethernet, cellular, metered, offline };
+    static Network network(bool manualSession, bool canPrompt, int warningMB);
 
     /** Message thread, every few seconds. Starts announcing this device / searching on first use and
         returns the Tailscale addresses of TailSON devices seen on the local network. */

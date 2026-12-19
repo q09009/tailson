@@ -19,7 +19,10 @@ final class DataHandoff {
             return clear ? Action.CLEAR : Action.NONE;
         }
         if (route != Route.UNKNOWN) unknownSince = -1;
-        if (!armed || route == Route.OFFLINE) return Action.NONE;
+        // Some VPNs hide the transport from the very first observation.
+        // A known cellular start is deliberate, but an unknown route merits notice.
+        if (warned || route == Route.OFFLINE || (!armed && route == Route.CELLULAR))
+            return Action.NONE;
         if (route == Route.UNKNOWN) {
             if (unknownSince < 0) unknownSince = now;
             if (now - unknownSince < 3000) return Action.NONE;
