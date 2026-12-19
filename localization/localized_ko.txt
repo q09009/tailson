@@ -775,6 +775,7 @@ countries: ko
 "Default (Korean)" = "기본 (한국어)"
 "Trust {name} as an output?" = "{name}을(를) 출력 기기로 신뢰할까요?"
 "When joined, this device can send audio to that output automatically." = "참여 중에는 이 기기의 소리가 해당 출력 기기로 자동 전송될 수 있습니다."
+"Data paused. Join or select output to connect." = "데이터 차단 중 · 참가 또는 출력 선택 시 연결"
 "Waiting for Tailscale" = "Tailscale 연결 대기 중"
 "Sending paused" = "송신 일시 정지"
 "Use an unblocked Tailscale IPv4 address or MagicDNS name" = "차단되지 않은 Tailscale IPv4 주소나 MagicDNS 이름을 입력하세요"

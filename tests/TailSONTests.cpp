@@ -608,6 +608,14 @@ public:
     void runTest() override
     {
         const juce::String phone ("100.65.1.2"), tablet ("100.65.1.3");
+        beginTest ("Metered and unknown networks require a current manual role");
+        for (bool manual : {false, true})
+            for (bool joined : {false, true})
+                for (bool output : {false, true}) {
+                    expect (DevicePolicy::allowTraffic (true, manual, joined, output));
+                    expect (DevicePolicy::allowTraffic (false, manual, joined, output)
+                            == (manual && (joined || output)));
+                }
         DevicePolicy access;
         PresenceTable presence;
         using Kind = JoinDecision::Kind;
@@ -627,6 +635,9 @@ public:
         expect (access.approve (phone, true));
         expect (decide ({}).target == phone);
         expect (access.mayRoute (phone, true, phone));
+        expect (! access.mayRoute (phone, false, phone));
+        expect (! access.mayRoute (phone, false, {}));
+        expect (! access.mayRoute (phone, true, {}));
 
         beginTest ("automatic handoff requires a fresh direct claim from a trusted output");
         presence.update (tablet, PresenceTests::output ("tablet", 2, 200), 100);

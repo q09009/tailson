@@ -679,7 +679,9 @@ void SimpleMainView::StatsList::paint (juce::Graphics& g)
 void SimpleMainView::updateHeader()
 {
     juce::String s;
-    if (! processor.tunnelReady())
+    if (processor.dataPaused())
+        s = TRANS ("Data paused. Join or select output to connect.");
+    else if (! processor.tunnelReady())
         s = TRANS ("Waiting for Tailscale");
     else if (! hasTailscaleCli)
         s = TRANS ("Make sure the Tailscale app is connected on this device");
@@ -817,7 +819,8 @@ void SimpleMainView::updateThisDevice()
                 q << "  -  " << juce::String (processor.getSampleRate() / 1000.0, 1) << " kHz " << TRANS ("stereo");
         }
     }
-    if (! processor.tunnelReady()) s = TRANS ("Waiting for Tailscale");
+    if (processor.dataPaused()) s = TRANS ("Data paused. Join or select output to connect.");
+    else if (! processor.tunnelReady()) s = TRANS ("Waiting for Tailscale");
     const bool linesChanged = roleStatus.getText() != s;
     roleStatus.setText (s, juce::dontSendNotification);
     const bool qualityChanged = linesChanged || qualityLabel.getText().isEmpty() != q.isEmpty();

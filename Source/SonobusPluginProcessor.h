@@ -775,6 +775,7 @@ public:
     String outputAwaitingConsent() const;
     void approveOutput(const String& ip);
     bool tailnetOnly() const { return mTsTailnetOnly; }
+    bool dataPaused() const { return mTsDataPaused.load(); }
     bool tunnelReady() const { return !mTsTailnetOnly || mTsBound.load(); }
     /** last result of `tailscale status` (refreshed in the background where the CLI exists) */
     tailsoncale::TailnetStatus getTailnetStatus() const;
@@ -1414,6 +1415,9 @@ private:
    #else
     const bool mTsTailnetOnly = false;
    #endif
+    void tsRefreshDataPolicy();
+    bool mTsManualRole = false, mTsUnmetered = true;
+    std::atomic<bool> mTsDataPaused { false }, mTsRoleActive { false }, mTsSharing { false };
     std::atomic<bool> mTsBound { false };
     String mTsBoundAddress;
     int mTsNetworkPoll = 0;

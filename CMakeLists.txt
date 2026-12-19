@@ -36,9 +36,9 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(SonoBus VERSION 0.7.6)
+project(SonoBus VERSION 0.7.7)
 
-set(BUILDVERSION 706)
+set(BUILDVERSION 707)
 
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install

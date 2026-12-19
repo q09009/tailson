@@ -8,6 +8,7 @@
 
 namespace juce {
  #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
+    STATICMETHOD (unmetered, "unmeteredLocalNetwork", "(Landroid/content/Context;)Z") \
     STATICMETHOD (poll, "poll", "(Landroid/content/Context;I)Ljava/lang/String;") \
     STATICMETHOD (stop, "stop", "()V")
  DECLARE_JNI_CLASS (TailsonNearbyDevices, "com/sonosaurus/sonobus/NearbyDevices")
@@ -31,6 +32,18 @@ juce::StringArray LanDiscovery::parseAddresses (const juce::String& lines)
 #if JUCE_ANDROID
 
 bool LanDiscovery::isSupported() { return true; }
+
+bool LanDiscovery::unmeteredLocalNetwork()
+{
+    auto* env = juce::getEnv();
+    auto context = juce::getAppContext();
+    if (env == nullptr || context.get() == nullptr) return false;
+    const auto ok = env->CallStaticBooleanMethod (juce::TailsonNearbyDevices,
+                                                  juce::TailsonNearbyDevices.unmetered, context.get());
+    if (! env->ExceptionCheck()) return ok != 0;
+    env->ExceptionClear();
+    return false;
+}
 
 juce::StringArray LanDiscovery::poll (int port)
 {
@@ -61,6 +74,7 @@ void LanDiscovery::stop()
 #else
 
 bool LanDiscovery::isSupported() { return false; }
+bool LanDiscovery::unmeteredLocalNetwork() { return true; }
 juce::StringArray LanDiscovery::poll (int) { return {}; }
 void LanDiscovery::stop() {}
 
