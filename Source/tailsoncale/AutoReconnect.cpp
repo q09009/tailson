@@ -36,20 +36,26 @@ ReconnectPolicy::Action ReconnectPolicy::update (const juce::String& address, co
         st.seenResume = obs.resumeCount;
         st.phase = Phase::WaitDisconnect;
         st.resumeDetectedMs = nowMs;
-        st.phaseAtMs = nowMs + 500.0 + rng.nextDouble() * (maxJitterMs - 500.0);
+        // Allow one full 1 s AOO ping interval before treating the session as stale.
+        constexpr double graceMs = 1200.0;
+        st.phaseAtMs = nowMs + graceMs + rng.nextDouble() * (maxJitterMs - graceMs);
+    }
+
+    // A generic ping is answered even by an app that has lost our session.
+    // An AOO stream reply or a new handshake cancels both pending actions.
+    if (st.phase != Phase::Idle && obs.sessionUp
+        && (obs.streamResponded || obs.sessionUpMs > st.resumeDetectedMs - freshSessionWindowMs))
+    {
+        st = State{};
+        st.seenResume = obs.resumeCount;
+        st.seenInitialised = true;
+        return Action::None;
     }
 
     switch (st.phase)
     {
         case Phase::WaitDisconnect:
             if (nowMs < st.phaseAtMs) return Action::None;
-            if (obs.sessionUp && obs.sessionUpMs > st.resumeDetectedMs - freshSessionWindowMs)
-            {
-                // the other side re-established it in the meantime
-                st.phase = Phase::Idle;
-                st.backoffMs = minBackoffMs;
-                return Action::None;
-            }
             st.phase = Phase::WaitInvite;
             st.phaseAtMs = nowMs + reinviteDelayMs;
             return Action::Disconnect;

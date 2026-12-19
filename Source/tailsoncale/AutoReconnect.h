@@ -21,13 +21,14 @@ public:
         bool sessionUp = false;       // the other side accepted our invite or invited us
         double sessionUpMs = 0;       // when sessionUp last became true
         bool reachable = false;       // answered a ping recently
+        bool streamResponded = false; // AOO ping for this session since the last gap
         uint32_t resumeCount = 0;     // increments each time the peer answers again after a silent gap
     };
 
     static constexpr double minBackoffMs = 2000.0;
     static constexpr double maxBackoffMs = 60000.0;
-    static constexpr double reinviteDelayMs = 1500.0;   // between dropping a stale session and inviting again
-    static constexpr double maxJitterMs = 3000.0;
+    static constexpr double reinviteDelayMs = 1000.0;   // between dropping a stale session and inviting again
+    static constexpr double maxJitterMs = 2400.0;
     // a session that came up this shortly before the resume was noticed is already the new one
     // (the other device may re-invite before our next ping is answered; pings go every 2 s)
     static constexpr double freshSessionWindowMs = 3000.0;

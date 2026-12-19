@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.4] — Output handoff and network recovery (2026-12-19)
+
+* Switching a joined sender into an output and then joining from the former output starts a fresh audio handshake. A leftover receive connection could previously leave the two devices silent.
+* After a network interruption, an AOO stream response cancels the pending disconnect. A new handshake also cancels a queued retry. Generic connectivity replies alone still trigger recovery for stale sessions.
+* Android starts capture with 20 ms less queued audio and restores the previous buffer target on the first underrun. End-to-end latency depends on the device, network and playback buffer.
+
 ## [0.7.3] — Device approval and audio routing (2026-12-18)
 
 * Reconnecting requires prior approval. Each output needs a separate confirmation before automatic switching. Existing incoming approvals survive the upgrade.

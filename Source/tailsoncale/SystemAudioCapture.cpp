@@ -492,7 +492,14 @@ bool SystemAudioCapture::start (double sampleRate, int maxBlockSize, int blockSi
     // jitter (WASAPI delivers ~10 ms packets). Using the allocation size here instead of the
     // real block size used to add ~85 ms of needless latency.
     const int target = (int) (sampleRate * 0.040) + (blockSize > 0 ? juce::jmin (blockSize, maxBlockSize) : maxBlockSize);
-    fifo.prepare ((int) (sampleRate * 0.5) + maxBlockSize * 4, target, maxBlockSize);
+    const int capacity = (int) (sampleRate * 0.5) + maxBlockSize * 4;
+   #if JUCE_ANDROID
+    // AudioRecord delivers 10 ms chunks. Start with two chunks of headroom
+    // plus the callback block. Restore the 40 ms margin on the first underrun.
+    fifo.prepare (capacity, target - (int) (sampleRate * 0.020), maxBlockSize, target);
+   #else
+    fifo.prepare (capacity, target, maxBlockSize);
+   #endif
 
     failed = false;
     mode = Mode::None;
