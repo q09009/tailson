@@ -2,6 +2,14 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.7.5 verification (2026-12-19)
+
+* Windows Release, Android debug and unsigned release builds report 0.7.5. The debug signing certificate matches the local 0.7.4 build.
+* Two Windows engines on separate local Tailscale UDP ports used simulated discovery and capture with a synthetic signal injected at the sender. The same 125 callback blocks of silence produced 92 bytes with suppression and 138,092 bytes in continuous mode in one run. A one-sample pulse of 0.8 after silence decoded at 0.799988 on the receiver. These are local test figures, not a mobile data estimate.
+* The harness exercised preference save and reload, six role reversals, volume restoration and recovery after a traffic gap. Home, settings and statistics were rendered at 350 × 660. The unit test for the gate simulates eight hours of silent blocks. The two-engine resource test lasted about 80 seconds.
+* To record an eight-hour Windows run, open TailSON and run `./scripts/measure_runtime.ps1 -OutputFile ./build/usage.csv` in PowerShell. Use a new filename per run. Compare private memory, handle count and thread count after warm-up and after multiple reconnects. The CPU column uses one logical core as 100%. The script records no audio.
+* Still to check on phones are screen-off battery use, Wi-Fi to cellular handoff, and very short notifications from actual capture sources. Compare with continuous transmission using the same volume, codec, buffer and network.
+
 ## 0.7.4 role reversal and recovery (2026-12-19)
 
 * Two Windows processors on separate UDP ports used simulated capture and discovery with real AOO packets. Six reversals passed across three orders (old output off first, off with an intervening discovery tick, and new output on first). Packet counts increased after every switch.
@@ -21,7 +29,7 @@ Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, T
 
 ## Automated
 
-`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 42 groups / 757 checks, 0 failures** (0.7.4, 2026-12-19, including approval, output handoff, mute, session expiry and tunnel address checks)
+`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 45 groups / 786 checks, 0 failures** (0.7.5, 2026-12-19, including approval, output handoff, mute, session expiry and tunnel address checks)
 
 | Test | What it proves |
 |---|---|

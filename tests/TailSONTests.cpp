@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include "../Source/tailsoncale/CaptureFifo.h"
+#include "../Source/tailsoncale/StreamPolicy.h"
 #include "../Source/tailsoncale/TailscaleStatus.h"
 #include "../Source/tailsoncale/SystemAudioCapture.h"
 #include "../Source/tailsoncale/AutoReconnect.h"
@@ -690,6 +691,37 @@ public:
 };
 
 static DevicePolicyTests devicePolicyTests;
+class StreamPolicyTests : public juce::UnitTest
+{
+public:
+    StreamPolicyTests() : juce::UnitTest ("StreamPolicy", "TailSON") {}
+    void runTest() override
+    {
+        beginTest ("silence waits two seconds, one quiet notification resumes immediately");
+        for (const int rate : { 44100, 48000, 96000 }) {
+            tailsoncale::SilenceGate gate;
+            expect (!gate.pause (true, 0, rate, rate));
+            expect (!gate.pause (true, 0, rate, rate));
+            expect (gate.pause (true, 0, 128, rate));
+            expect (!gate.pause (true, 0.000001f, 1, rate));
+            expect (!gate.pause (true, 0, 2 * rate, rate));
+            expect (gate.pause (true, 0, 128, rate));
+            expect (!gate.pause (false, 0, 128, rate));
+            expect (!gate.pause (true, 0, 128, rate));
+        }
+        beginTest ("eight hours of silent 48 kHz blocks remains bounded");
+        tailsoncale::SilenceGate gate;
+        for (int i = 0; i < 8 * 3600 * 100; ++i)
+            gate.pause (true, 0, 480, 48000);
+        expectEquals ((int) gate.quiet, 96000);
+        expect (!gate.pause (true, 0.1f, 480, 48000));
+        beginTest ("traffic rates use actual elapsed time and handle counter resets");
+        expectEquals (tailsoncale::kilobitsPerSecond (0, 192000, 1000), 1536.0);
+        expectEquals (tailsoncale::kilobitsPerSecond (2000, 1000, 500), 0.0);
+        expectEquals (tailsoncale::kilobitsPerSecond (1000, 2000, 0), 0.0);
+    }
+};
+static StreamPolicyTests streamPolicyTests;
 static CaptureFifoTests captureFifoTests;
 static SoundServerBufferTests soundServerBufferTests;
 static TailscaleStatusTests tailscaleStatusTests;

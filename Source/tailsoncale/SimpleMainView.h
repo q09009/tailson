@@ -11,6 +11,7 @@
 
 #include <JuceHeader.h>
 #include <set>
+#include <map>
 #include "TailscaleStatus.h"
 #include "Theme.h"
 
@@ -34,7 +35,26 @@ public:
     std::function<void()> onShowSettings;
 
 private:
-    enum class Page { Home, Settings };
+    enum class Page { Home, Settings, Stats };
+    void updateStats();
+    struct CounterSample { double ms; int64_t sent, received; };
+    std::map<::juce::String, CounterSample> counters;
+    double lastStats = 0;
+    ::juce::TextButton statsButton { TRANS ("Statistics") };
+    ::juce::ToggleButton skipSilence { TRANS ("Pause audio transmission during silence") };
+    ::juce::Viewport statsViewport;
+    struct StatsList : public Component
+    {
+        struct Item {
+            ::juce::String name, detail, state, tx, rx, txTotal, rxTotal;
+            bool connected = false;
+            ::juce::StringArray values;
+        };
+        static constexpr int stride = 348;
+        ::juce::Array<Item> items;
+        Palette colours = Palette::dark();
+        void paint (::juce::Graphics&) override;
+    } statsList;
 
     struct DeviceItem
     {

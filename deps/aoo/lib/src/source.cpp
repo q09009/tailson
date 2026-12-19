@@ -557,6 +557,13 @@ int32_t aoo::source::process(const aoo_sample **data, int32_t n, uint64_t t){
     #endif
     }
 
+    // TailSON: advance the stream clock and pings during digital silence.
+    // Skipping the timer would manufacture an xrun on the first live block.
+    if (!data && n == 0) {
+        silentPause_ = true;
+        return 0;
+    }
+
     // if the DLL samplerate is any more than +/- 10% of our nominal, we'll ignore it
     // some shenanigans are going on
     bool ignoredll = !dynamic_resampling_.load();;
@@ -571,6 +578,17 @@ int32_t aoo::source::process(const aoo_sample **data, int32_t n, uint64_t t){
 
     if (!encoder_){
         return 0;
+    }
+
+    if (silentPause_) {
+        // The sink fades in the first codec block after an underrun.
+        // Give it silence to fade so a one-sample notification survives.
+        if (audioqueue_.write_available() && srqueue_.write_available()) {
+            std::fill_n(audioqueue_.write_data(), audioqueue_.blocksize(), 0.0f);
+            audioqueue_.write_commit();
+            srqueue_.write((double)encoder_->samplerate());
+        }
+        silentPause_ = false;
     }
 
      bool dofadein = play_ && !lastplay_;
@@ -961,6 +979,7 @@ void source::update(){
         timer_.reset();
         lastpingtime_ = -1000; // force first ping
         lastplay_ = false;
+        silentPause_ = false;
         
         // Start new sequence and resend format.
         // We naturally want to do this when setting the format,

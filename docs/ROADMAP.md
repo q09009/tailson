@@ -27,7 +27,7 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * ✅ renamed to **TailSON** (0.7.0): `TailSON.exe`, Linux `tailson`, Android label; Windows settings moved to `%APPDATA%\TailSON` (copied once from the old `SonoBus` folder). Android application id unchanged so updates install over the old app
 
 ## Phase 3 — Automation
-* ⬜ playback detection → send only when audio is present (capture already reports silence)
+* ✅ 0.7.5 pauses silent system audio and keeps the connection alive
 * ✅ device discovery: tailnet devices from `tailscale status` (Windows/Linux) + presence answers show which ones run TailSON
 * ✅ discovery on Android (0.6.1): devices pass along the TailSON devices they hear from and remember the ones that answered. Verified with two phones finding each other through the PC, and again with the PC off (remembered)
 * 🟡 same-Wi-Fi discovery on Android (0.7.2): NSD / mDNS announces the Tailscale address, so phones that never met find each other without a PC. Not tested on phones yet
@@ -39,7 +39,7 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 * ⬜ several outputs at once (multi-room). Not true surround: devices are not sample-synchronised
 
 ## Phase 4 — Optimization
-* ⬜ silence suppression on the wire, battery tuning, adaptive buffer improvements, 8 h soak tests
+* 🟡 Silent packet suppression, Android idle polling and handoff recovery in 0.7.5. Battery measurements and real 8 h soak tests pending.
 
 ## Phase 5 — Cross-platform
 * ✅ Linux sender: PulseAudio/PipeWire monitor capture, CI build + capture test on Ubuntu 24.04; used on a real KDE / PipeWire desktop (0.7.2 fixes: CJK font, PipeWire stutter, desktop scale)
@@ -47,5 +47,5 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
 
 ## UI redesign (cross-phase)
 * ✅ role-based main screen — this-device card (output toggle / Join), tailnet device list with roles, volume/mute for joined devices, one-time approval popup, Settings page. In use by the user on Windows + Android
-* ⬜ settings + statistics screens using real per-peer stats (settings currently reuse the SonoBus audio settings panel)
+* 🟡 0.7.5 per-peer statistics are available. Audio settings still reuse the SonoBus panel.
 * ✅ new look (cards, avatars, switches, rounded controls) and light / dark theme following the system, with a manual choice in Settings (0.5.1). Checked by screenshots on Windows; Android not yet checked on a real phone

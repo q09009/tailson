@@ -56,3 +56,9 @@ Every instance can send and receive. Multiple senders are mixed by the existing 
 | audio callback | `CaptureFifo::read` → input buffer → existing SonoBus pipeline |
 | SonoBus send/recv threads | upstream (AOO network I/O) |
 | message thread | UI; Tailscale CLI and DNS run on short-lived background threads |
+
+## Streaming and statistics (0.7.5)
+
+The sender evaluates the final per-peer system mix. Two seconds at or below a peak of 1e-7 enter a clock-only mode in the bundled AOO source. A null pointer and zero frames advance the timer without queuing encoded audio. This keeps stream pings active. On wake, a silent codec block absorbs the receiver fade-in before the first live samples. The user can opt out globally.
+
+Statistics update while visible. Endpoint byte totals include UDP overhead and control messages since the endpoint was created. Lost and skipped blocks are separate AOO events. Session age starts at the first handshake for the peer and recoveries count returns after a silent gap. The displayed sample rate belongs to the local engine.
