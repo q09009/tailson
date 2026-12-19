@@ -4,6 +4,32 @@
 
 namespace tailsoncale {
 
+struct DataUsage
+{
+    // Count TailSON datagrams in both directions, including UDP/IP headers.
+    // Only the message thread updates session state and drains pending bytes.
+    std::atomic<bool> count { false };
+    std::atomic<juce::int64> pending { 0 };
+    juce::int64 session = 0, total = 0, saved = 0;
+    bool active = false;
+    int warned = 0;
+
+    void add(int bytes) { if (count && bytes > 0) pending += bytes; }
+
+    int update(bool manual, int thresholdMB)
+    {
+        const auto bytes = pending.exchange(0);
+        total += bytes;
+        if (manual && !active) { session = 0; warned = 0; }
+        session += bytes;
+        active = manual;
+        if (!active || thresholdMB <= 0 || warned == thresholdMB
+            || session < (juce::int64)thresholdMB * 1000000) return 0;
+        warned = thresholdMB;
+        return warned;
+    }
+};
+
 // The processor guards this snapshot with mPresenceLock. Only explicit UI
 // actions grant trust. Reconnect and discovery are readers of this policy.
 struct DevicePolicy
@@ -43,6 +69,21 @@ struct DevicePolicy
     {
         blocked.addIfNotAlreadyThere (ip);
         revoke (ip);
+    }
+
+    static bool retryReceive (bool want, int remoteInvite, juce::uint32 incoming,
+                              juce::uint32 requested, juce::uint32 now)
+    {
+        if (now - requested < 2000u) return false;
+        return (remoteInvite >= 0 && (remoteInvite != 0) != want)
+            || (!want && incoming != 0 && now - incoming < 2500u);
+    }
+
+    static bool canReceive (bool output, bool masterMuted, bool peerEnabled,
+                            bool unsafeRoute, juce::uint32 lastBlock, juce::uint32 now)
+    {
+        return output && !masterMuted && peerEnabled && !unsafeRoute
+            && lastBlock != 0 && now - lastBlock < 1500u;
     }
 
     static bool canSend (bool roleAllows, bool masterMuted, bool peerEnabled)

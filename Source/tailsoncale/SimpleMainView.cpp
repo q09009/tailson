@@ -104,6 +104,22 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     skipSilence.setToggleState (processor.skipSilence(), juce::dontSendNotification);
     skipSilence.onClick = [this] { processor.setSkipSilence (skipSilence.getToggleState()); };
     addChildComponent (skipSilence);
+   #if JUCE_ANDROID
+    protect.setToggleState (processor.protectHeadphones(), juce::dontSendNotification);
+    protect.onClick = [this] { processor.setProtectHeadphones (protect.getToggleState()); };
+    dataLabel.setText (TRANS ("Session data warning"), juce::dontSendNotification);
+    warning.addItem (TRANS ("Off"), 1);
+    for (int mb : { 10, 50, 100, 250, 500, 1000 })
+        warning.addItem (juce::String (mb) + " MB", mb + 1);
+    warning.setSelectedId (processor.warningMB() + 1, juce::dontSendNotification);
+    warning.onChange = [this] { processor.setWarningMB (warning.getSelectedId() - 1); };
+    resetUsage.onClick = [this] { processor.resetDataTotal(); updateHeader(); };
+    addChildComponent (protect);
+    addChildComponent (dataLabel);
+    addChildComponent (warning);
+    addChildComponent (totalLabel);
+    addChildComponent (resetUsage);
+   #endif
 
     // ---- this device
     deviceTitle.setText (TRANS ("This device"), juce::dontSendNotification);
@@ -247,6 +263,10 @@ void SimpleMainView::applyColours()
     const auto& p = pal();
     styleLabel (title, 22.0f, true, p.text);
     styleLabel (tsState, 12.5f, false, p.dim);
+   #if JUCE_ANDROID
+    styleLabel (dataLabel, 13.5f, false, p.text);
+    styleLabel (totalLabel, 13.0f, false, p.dim);
+   #endif
     styleLabel (deviceName, 17.0f, true, p.text);
     styleLabel (deviceTitle, 12.5f, false, p.dim);
     styleLabel (roleStatus, 13.0f, false, p.dim);
@@ -346,6 +366,16 @@ void SimpleMainView::resized()
 
     if (page == Page::Stats)
     {
+       #if JUCE_ANDROID
+        auto alerts = r.removeFromTop (36);
+        auto totals = r.removeFromTop (36);
+        const int side = juce::jmin (124, alerts.getWidth() * 2 / 5);
+        warning.setBounds (alerts.removeFromRight (side).reduced (0, 2));
+        resetUsage.setBounds (totals.removeFromRight (side).reduced (0, 2));
+        dataLabel.setBounds (alerts);
+        totalLabel.setBounds (totals);
+        r.removeFromTop (8);
+       #endif
         statsViewport.setBounds (r);
         lastStats = 0;
         updateStats();
@@ -358,6 +388,9 @@ void SimpleMainView::resized()
         themeLabel.setBounds (themeRow.removeFromLeft (juce::jmin (140, themeRow.getWidth() / 3)));
         themeBox.setBounds (themeRow.removeFromLeft (juce::jmin (220, themeRow.getWidth())));
         skipSilence.setBounds (r.removeFromTop (34));
+       #if JUCE_ANDROID
+        protect.setBounds (r.removeFromTop (34));
+       #endif
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (40);
         const int w = (bottom.getWidth() - 10) / 2;
@@ -442,6 +475,13 @@ void SimpleMainView::showPage (Page p)
     statsButton.setVisible (home);
     statsViewport.setVisible (p == Page::Stats);
     skipSilence.setVisible (settings);
+   #if JUCE_ANDROID
+    protect.setVisible (settings);
+    warning.setVisible (p == Page::Stats);
+    dataLabel.setVisible (p == Page::Stats);
+    totalLabel.setVisible (p == Page::Stats);
+    resetUsage.setVisible (p == Page::Stats);
+   #endif
     counters.clear();
     if (settings && tailnetView == nullptr)
     {
@@ -695,6 +735,23 @@ void SimpleMainView::updateHeader()
     }
     else
         s = "Tailscale: " + status.backendState;
+   #if JUCE_ANDROID
+    switch (processor.networkType())
+    {
+        case LanDiscovery::wifi:     s = "Wi-Fi"; break;
+        case LanDiscovery::ethernet: s = TRANS ("Ethernet"); break;
+        case LanDiscovery::cellular: s = TRANS ("Mobile data"); break;
+        case LanDiscovery::metered:  s = TRANS ("Metered network"); break;
+        case LanDiscovery::offline:  s = TRANS ("Offline"); break;
+        default:                     s = TRANS ("Network unknown"); break;
+    }
+    const auto mb = [] (juce::int64 bytes) { return juce::String (bytes / 1000000.0, 1) + " MB"; };
+    if (processor.dataPaused()) s << separator() << TRANS ("Data paused");
+    else if (! processor.tunnelReady()) s << separator() << TRANS ("Waiting for Tailscale");
+    else if (processor.isJoined() || processor.isOutputDevice())
+        s << separator() << TRANS ("Session estimate") << " " << mb (processor.sessionData());
+    totalLabel.setText (TRANS ("Estimated total") + " " + mb (processor.totalData()), juce::dontSendNotification);
+   #endif
     if (tsState.getText() != s)
     {
         tsState.setText (s, juce::dontSendNotification);

@@ -92,12 +92,14 @@ public class SonoBusService extends Service {
             return;
         }
 
+        final MediaProjection session = mProjection;
         mProjection.registerCallback(new MediaProjection.Callback() {
             @Override
             public void onStop() {
                 // ended by the system or the user (e.g. "stop sharing" in the status bar)
-                if (mStoppingCapture) return;
+                if (mStoppingCapture || session != mProjection) return;
                 new Handler(Looper.getMainLooper()).post(() -> {
+                    if (session != mProjection) return;
                     releaseCapture();
                     PlaybackCapture.reportState(PlaybackCapture.STATE_PROJECTION_ENDED, "");
                 });

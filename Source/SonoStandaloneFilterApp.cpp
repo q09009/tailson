@@ -869,7 +869,9 @@ public:
                #if JUCE_ANDROID
                 sonoproc->setAppBackground(true);
                #endif
-                if (sonoproc->getNumberRemotePeers() == 0 && !mainWindow->pluginHolder->isInterAppAudioConnected()) {
+                // An output may receive its first stream after the phone locks.
+                const bool waitingForAudio = sonoproc->isOutputDevice() || sonoproc->isJoined();
+                if (!waitingForAudio && sonoproc->getNumberRemotePeers() == 0 && !mainWindow->pluginHolder->isInterAppAudioConnected()) {
                     // shutdown audio engine
                     DBG("no connections shutting down audio");
                     mainWindow->getDeviceManager().closeAudioDevice();

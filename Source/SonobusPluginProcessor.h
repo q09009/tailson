@@ -775,6 +775,14 @@ public:
     String outputAwaitingConsent() const;
     void approveOutput(const String& ip);
     bool tailnetOnly() const { return mTsTailnetOnly; }
+    tailsoncale::LanDiscovery::Network networkType() const { return mTsNetwork; }
+    juce::int64 sessionData() const { return mTsUsage.session; }
+    juce::int64 totalData() const { return mTsUsage.total; }
+    int warningMB() const { return mTsWarningMB; }
+    bool protectHeadphones() const { return mTsProtect; }
+    void setProtectHeadphones(bool enabled);
+    void setWarningMB(int mb);
+    void resetDataTotal();
     bool dataPaused() const { return mTsDataPaused.load(); }
     bool tunnelReady() const { return !mTsTailnetOnly || mTsBound.load(); }
     /** last result of `tailscale status` (refreshed in the background where the CLI exists) */
@@ -1406,6 +1414,10 @@ private:
     std::map<String, tailsoncale::DeviceMix> mTsDeviceMix; // mPresenceLock
     std::atomic<bool> mTsSkipSilence { true }, mTsBackground { false };
     void tsApplySendPolicy(RemotePeer* peer);
+    bool tsCanReceive(const RemotePeer* peer) const;
+    void tsSyncReceive(RemotePeer* peer, bool force = false);
+    std::atomic<juce::uint32> mTsLastBlock { 0 };
+    std::atomic<bool> mTsOutputActive { false }, mTsProtect { false };
     void tsRefreshSendPolicy();
     tailsoncale::DevicePolicy mTsAccess; // guarded by mPresenceLock
     StringArray mTsMutedPeers;
@@ -1416,6 +1428,10 @@ private:
     const bool mTsTailnetOnly = false;
    #endif
     void tsRefreshDataPolicy();
+    void tsSaveUsage();
+    tailsoncale::DataUsage mTsUsage;
+    int mTsWarningMB = 100;
+    tailsoncale::LanDiscovery::Network mTsNetwork = tailsoncale::LanDiscovery::unknown;
     bool mTsManualRole = false, mTsUnmetered = true;
     std::atomic<bool> mTsDataPaused { false }, mTsRoleActive { false }, mTsSharing { false };
     std::atomic<bool> mTsBound { false };
@@ -1434,6 +1450,7 @@ private:
     tailsoncale::OutputClaim tsOwnClaim() const;
     mutable CriticalSection mPresenceLock;
     tailsoncale::PresenceTable mPresenceTable;   // guarded by mPresenceLock
+    String mTsDiscoveryJson;
     String mTsOwnPresenceJson;                    // guarded by mPresenceLock (network thread replies with it)
     String mTsSendOnlyTo;                         // guarded by mPresenceLock
     tailsoncale::TailnetStatus mTsTailnet;        // guarded by mPresenceLock

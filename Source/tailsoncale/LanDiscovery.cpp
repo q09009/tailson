@@ -6,9 +6,14 @@
  #include "juce_core/native/juce_BasicNativeHeaders.h"
  #include "juce_core/native/juce_JNIHelpers_android.h"
 
+namespace {
+void JNICALL audioBecomingNoisy(JNIEnv*, jclass) { tailsoncale::LanDiscovery::noisy = true; }
+}
+
 namespace juce {
  #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
-    STATICMETHOD (unmetered, "unmeteredLocalNetwork", "(Landroid/content/Context;)Z") \
+    CALLBACK (::audioBecomingNoisy, "onNoisy", "()V") \
+    STATICMETHOD (network, "network", "(Landroid/content/Context;Landroid/app/Activity;ZZI)I") \
     STATICMETHOD (poll, "poll", "(Landroid/content/Context;I)Ljava/lang/String;") \
     STATICMETHOD (stop, "stop", "()V")
  DECLARE_JNI_CLASS (TailsonNearbyDevices, "com/sonosaurus/sonobus/NearbyDevices")
@@ -33,16 +38,19 @@ juce::StringArray LanDiscovery::parseAddresses (const juce::String& lines)
 
 bool LanDiscovery::isSupported() { return true; }
 
-bool LanDiscovery::unmeteredLocalNetwork()
+LanDiscovery::Network LanDiscovery::network(bool manualSession, bool canPrompt, int warningMB)
 {
     auto* env = juce::getEnv();
     auto context = juce::getAppContext();
-    if (env == nullptr || context.get() == nullptr) return false;
-    const auto ok = env->CallStaticBooleanMethod (juce::TailsonNearbyDevices,
-                                                  juce::TailsonNearbyDevices.unmetered, context.get());
-    if (! env->ExceptionCheck()) return ok != 0;
+    if (env == nullptr || context.get() == nullptr) return unknown;
+    auto activity = juce::getCurrentActivity();
+    const auto value = env->CallStaticIntMethod (juce::TailsonNearbyDevices,
+                                                 juce::TailsonNearbyDevices.network, context.get(),
+                                                 activity.get(), (jboolean) manualSession,
+                                                 (jboolean) canPrompt, (jint) warningMB);
+    if (! env->ExceptionCheck()) return static_cast<Network>(value);
     env->ExceptionClear();
-    return false;
+    return unknown;
 }
 
 juce::StringArray LanDiscovery::poll (int port)
@@ -74,7 +82,7 @@ void LanDiscovery::stop()
 #else
 
 bool LanDiscovery::isSupported() { return false; }
-bool LanDiscovery::unmeteredLocalNetwork() { return true; }
+LanDiscovery::Network LanDiscovery::network(bool, bool, int) { return ethernet; }
 juce::StringArray LanDiscovery::poll (int) { return {}; }
 void LanDiscovery::stop() {}
 
