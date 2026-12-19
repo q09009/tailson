@@ -85,6 +85,14 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
 
     settingsButton.onClick = [this] { showPage (page == Page::Home ? Page::Settings : Page::Home); };
     addAndMakeVisible (settingsButton);
+    statsButton.onClick = [this] { showPage (Page::Stats); };
+    addAndMakeVisible (statsButton);
+    statsViewport.setViewedComponent (&statsList, false);
+    statsViewport.setScrollBarsShown (true, false);
+    addChildComponent (statsViewport);
+    skipSilence.setToggleState (processor.skipSilence(), juce::dontSendNotification);
+    skipSilence.onClick = [this] { processor.setSkipSilence (skipSilence.getToggleState()); };
+    addChildComponent (skipSilence);
 
     // ---- this device
     deviceTitle.setText (TRANS ("This device"), juce::dontSendNotification);
@@ -237,6 +245,7 @@ void SimpleMainView::applyColours()
     styleLabel (devicesHeader, 13.0f, true, p.dim);
     styleLabel (emptyLabel, 13.0f, false, p.dim);
     styleLabel (themeLabel, 14.0f, true, p.text);
+    statsList.colours = p;
     styleLabel (approval.text, 16.0f, true, p.text);
     styleLabel (approval.hint, 13.0f, false, p.dim);
     roleStatus.setMinimumHorizontalScale (1.0f);
@@ -267,6 +276,7 @@ void SimpleMainView::visibilityChanged()
 
 void SimpleMainView::timerCallback()
 {
+    if (! isShowing() || processor.appBackground()) return;
     refreshAll();
 }
 
@@ -276,6 +286,7 @@ void SimpleMainView::refreshAll()
     updateHeader();
     updateThisDevice();
     if (page == Page::Home) updateDevices();
+    if (page == Page::Stats) updateStats();
     updateApproval();
 }
 
@@ -309,6 +320,8 @@ void SimpleMainView::resized()
     auto top = r.removeFromTop (36);
     const int sw = juce::jmax (84, juce::Font (14.0f, juce::Font::bold).getStringWidth (settingsButton.getButtonText()) + 32);
     settingsButton.setBounds (top.removeFromRight (sw).withSizeKeepingCentre (sw, 32));
+    if (page == Page::Home)
+        statsButton.setBounds (top.removeFromRight (juce::jmin (98, top.getWidth() / 2)).reduced (4, 2));
     title.setBounds (top);
     r.removeFromTop (6);
 
@@ -320,12 +333,21 @@ void SimpleMainView::resized()
 
     approval.setBounds (getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 24, 420), 168));
 
+    if (page == Page::Stats)
+    {
+        statsViewport.setBounds (r);
+        lastStats = 0;
+        updateStats();
+        return;
+    }
+
     if (page == Page::Settings)
     {
         auto themeRow = r.removeFromTop (34);
         themeLabel.setBounds (themeRow.removeFromLeft (juce::jmin (140, themeRow.getWidth() / 3)));
         themeBox.setBounds (themeRow.removeFromLeft (juce::jmin (220, themeRow.getWidth())));
-        r.removeFromTop (12);
+        skipSilence.setBounds (r.removeFromTop (34));
+        r.removeFromTop (6);
         auto bottom = r.removeFromBottom (40);
         const int w = (bottom.getWidth() - 10) / 2;
         audioSettingsButton.setBounds (bottom.removeFromLeft (w));
@@ -402,18 +424,24 @@ void SimpleMainView::showPage (Page p)
                                                          &bufferBox, &devicesHeader, &emptyLabel, &deviceViewport })
         c->setVisible (home);
 
-    if (! home && tailnetView == nullptr)
+    const bool settings = p == Page::Settings;
+    title.setText (p == Page::Stats ? TRANS ("Statistics") : juce::String ("TailSON"), juce::dontSendNotification);
+    statsButton.setVisible (home);
+    statsViewport.setVisible (p == Page::Stats);
+    skipSilence.setVisible (settings);
+    counters.clear();
+    if (settings && tailnetView == nullptr)
     {
         tailnetView = std::make_unique<TailnetView> (processor, true);
         addChildComponent (*tailnetView);
     }
-    if (tailnetView) tailnetView->setVisible (! home);
-    themeLabel.setVisible (! home);
-    themeBox.setVisible (! home);
+    if (tailnetView) tailnetView->setVisible (settings);
+    themeLabel.setVisible (settings);
+    themeBox.setVisible (settings);
     settingsButton.setColour (juce::TextButton::buttonColourId, home ? pal().raised : pal().accent);
     settingsButton.setColour (juce::TextButton::textColourOffId, home ? pal().text : pal().onAccent);
-    audioSettingsButton.setVisible (! home);
-    advancedButton.setVisible (! home);
+    audioSettingsButton.setVisible (settings);
+    advancedButton.setVisible (settings);
 
     if (home) { rowKeys.clear(); refreshAll(); }
     approval.toFront (false);
@@ -422,6 +450,121 @@ void SimpleMainView::showPage (Page p)
 }
 
 //==============================================================================
+void SimpleMainView::updateStats()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    if (lastStats > 0 && now - lastStats < 950) return;
+    lastStats = now;
+    statsList.items.clearQuick();
+    decltype(counters) next;
+    for (int i = 0; i < processor.getNumberRemotePeers(); ++i)
+    {
+        const auto ip = peerAddress (i);
+        if (ip.isEmpty()) continue;
+        const auto data = processor.streamStats (i);
+        const auto old = counters.find (ip);
+        next[ip] = { now, data.sent, data.received };
+        auto rate = [&] (bool outgoing) -> juce::String {
+            if (old == counters.end()) return "-";
+            const auto& prev = old->second;
+            return juce::String (kilobitsPerSecond (outgoing ? prev.sent : prev.received,
+                outgoing ? data.sent : data.received, now - prev.ms), 1);
+        };
+        StatsList::Item item;
+        item.name = nameForAddress (ip);
+        item.connected = processor.getRemotePeerConnected (i);
+        item.state = item.connected ? TRANS ("Connected")
+                   : processor.isRemotePeerReconnecting (i) ? TRANS ("Reconnecting...") : TRANS ("Offline");
+        if (item.name != ip) item.detail = ip;
+        for (const auto& peer : status.peers)
+            if (peer.ips.contains (ip) && peer.online)
+                item.detail << (item.detail.isEmpty() ? juce::String() : separator()) << peer.connectionType();
+        item.tx = rate (true) + " kbps";
+        item.rx = rate (false) + " kbps";
+        item.txTotal = juce::String (data.sent / 1.0e6, 2) + " MB";
+        item.rxTotal = juce::String (data.received / 1.0e6, 2) + " MB";
+        SonobusAudioProcessor::LatencyInfo latency {};
+        const bool measured = processor.getRemotePeerLatencyInfo (i, latency) && latency.pingMs > 0;
+        item.values.add (measured ? juce::String (latency.pingMs, 1) + " ms" : "-");
+        item.values.add (juce::String (juce::roundToInt (processor.getRemotePeerBufferTime (i))) + " ms");
+        SonobusAudioProcessor::AudioCodecFormatInfo format;
+        juce::String codec;
+        if (processor.isOutputDevice())
+        {
+            if (processor.getRemotePeerReceiveAudioCodecFormat (i, format)) codec = format.name;
+        }
+        else codec = processor.getAudioCodeFormatName (processor.getRemotePeerAudioCodecFormat (i));
+        item.values.add (codec.isEmpty() ? "-" : codec + separator() + juce::String (processor.getSampleRate() / 1000., 1) + " kHz");
+        item.values.add (juce::String ((juce::int64) data.lost));
+        item.values.add (juce::String ((juce::int64) data.gaps));
+        item.values.add (juce::String::formatted ("%02d:%02d:%02d", (int) data.seconds / 3600, (int) data.seconds / 60 % 60, (int) data.seconds % 60));
+        item.values.add (juce::String ((int) data.resumes));
+        statsList.items.add (item);
+    }
+    counters.swap (next);
+    const int height = juce::jmax (80, statsList.items.size() * StatsList::stride);
+    const int bar = height > statsViewport.getHeight() ? statsViewport.getScrollBarThickness() + 4 : 0;
+    statsList.setSize (juce::jmax (1, statsViewport.getWidth() - bar), height);
+    statsList.repaint();
+}
+
+void SimpleMainView::StatsList::paint (juce::Graphics& g)
+{
+    const auto& p = colours;
+    auto bounds = getLocalBounds();
+    if (items.isEmpty())
+    {
+        g.setColour (p.dim);
+        g.drawText (TRANS ("No active connections"), bounds, juce::Justification::centred);
+        return;
+    }
+    const juce::StringArray labels { TRANS ("ping"), TRANS ("buffer"), TRANS ("Audio format"),
+        TRANS ("Lost blocks"), TRANS ("Skipped blocks"), TRANS ("Session"), TRANS ("Recoveries") };
+    for (const auto& item : items)
+    {
+        auto card = bounds.removeFromTop (stride).withTrimmedBottom (12);
+        if (! g.clipRegionIntersects (card)) continue;
+        drawCard (g, card, p);
+        auto r = card.reduced (14, 12);
+        auto head = r.removeFromTop (24);
+        drawDot (g, head.removeFromLeft (16), item.connected ? p.ok : p.warn);
+        g.setFont (juce::Font (16.0f, juce::Font::bold));
+        g.setColour (p.text);
+        g.drawText (item.name, head, juce::Justification::centredLeft);
+        g.setColour (p.dim);
+        g.setFont (13.0f);
+        g.drawText (item.state + (item.detail.isEmpty() ? juce::String() : separator() + item.detail),
+                    r.removeFromTop (22), juce::Justification::centredLeft);
+        r.removeFromTop (8);
+        auto rates = r.removeFromTop (76);
+        auto drawRate = [&] (juce::Rectangle<int> area, const juce::String& label,
+                             const juce::String& speed, const juce::String& total) {
+            g.setColour (p.raised);
+            g.fillRoundedRectangle (area.toFloat(), 8.0f);
+            area.reduce (10, 6);
+            g.setColour (p.dim);
+            g.setFont (13.0f);
+            g.drawText (label, area.removeFromTop (18), juce::Justification::centredLeft);
+            g.drawText (total, area.removeFromBottom (18), juce::Justification::centredLeft);
+            g.setColour (p.accent);
+            g.setFont (juce::Font (17.0f, juce::Font::bold));
+            g.drawFittedText (speed, area, juce::Justification::centredLeft, 1);
+        };
+        drawRate (rates.removeFromLeft (rates.getWidth() / 2 - 4), TRANS ("Sent"), item.tx, item.txTotal);
+        drawRate (rates.withTrimmedLeft (8), TRANS ("Received"), item.rx, item.rxTotal);
+        r.removeFromTop (10);
+        g.setFont (14.0f);
+        for (int i = 0; i < labels.size(); ++i)
+        {
+            auto line = r.removeFromTop (24);
+            g.setColour (p.dim);
+            g.drawText (labels[i], line.removeFromLeft (line.getWidth() / 3), juce::Justification::centredLeft);
+            g.setColour (p.text);
+            g.drawFittedText (item.values[i], line, juce::Justification::centredRight, 1);
+        }
+    }
+}
+
 void SimpleMainView::updateHeader()
 {
     juce::String s;
@@ -533,13 +676,24 @@ void SimpleMainView::updateThisDevice()
         else
         {
             auto target = processor.getJoinTarget();
-            if (target.isEmpty())
+            const auto& capture = processor.getSystemAudioCapture();
+            if (! capture.isRunning())
+                s = capture.getLastError().isNotEmpty() ? capture.getLastError() : TRANS ("Waiting for audio capture permission");
+            else if (processor.outputAwaitingConsent().isNotEmpty() && target.isEmpty())
+                s = TRANS ("Approve an output device to start sharing");
+            else if (target.isEmpty())
                 s = TRANS ("Joined - waiting for an output device on the tailnet");
             else
             {
                 const int idx = processor.findRemotePeerIndexByAddress (target);
                 const auto name = nameForAddress (target);
-                if (idx >= 0 && processor.getRemotePeerConnected (idx) && ! processor.getRemotePeerSendAllow (idx))
+                if (idx >= 0 && processor.getRemotePeerBlockedUs (idx))
+                    s = TRANS ("Connection refused by the other device");
+                else if (idx >= 0 && ! processor.getRemotePeerReachable (idx))
+                    s = processor.isRemotePeerReconnecting (idx) ? TRANS ("Offline - will reconnect") : TRANS ("Device not responding");
+                else if (idx >= 0 && processor.peerSkippingSilence (idx))
+                    s = TRANS ("Connected - waiting for sound");
+                else if (idx >= 0 && processor.getRemotePeerConnected (idx) && ! processor.getRemotePeerSendAllow (idx))
                     s = TRANS ("Sending paused");
                 else if (idx >= 0 && processor.getRemotePeerConnected (idx) && processor.getRemotePeerSendActive (idx))
                     s = TRANS ("Sending to {name}").replace ("{name}", name) + " - " + captureText();
@@ -551,6 +705,7 @@ void SimpleMainView::updateThisDevice()
                 q << "  -  " << juce::String (processor.getSampleRate() / 1000.0, 1) << " kHz " << TRANS ("stereo");
         }
     }
+    if (! processor.tunnelReady()) s = TRANS ("Waiting for Tailscale");
     const bool linesChanged = roleStatus.getText().containsChar ('\n') != s.containsChar ('\n');
     roleStatus.setText (s, juce::dontSendNotification);
     const bool qualityChanged = linesChanged || qualityLabel.getText().isEmpty() != q.isEmpty();
@@ -652,6 +807,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
             it.order = 0; it.dot = pal().accent;
             parts.add (TRANS ("Output"));
             if (ip == myTarget) parts.add (! connected ? TRANS ("connecting...")
+                : processor.peerSkippingSilence (idx) ? TRANS ("silent")
                 : processor.getRemotePeerSendActive (idx) ? TRANS ("receiving this device's audio") : TRANS ("Sending paused"));
         }
         else if (running && pit->second.info.joined)
@@ -746,17 +902,29 @@ void SimpleMainView::updateDevices()
             {
                 styleSlider (row->volume);
                 row->volume.setTooltip (TRANS ("Volume of this device"));
-                row->volume.onValueChange = [safe, i, row] {
-                    if (safe != nullptr) safe->processor.setRemotePeerLevelGain (i, (float) row->volume.getValue());
+                const auto address = it.address;
+                auto saveMix = [safe, address, row] {
+                    if (safe) safe->processor.saveDeviceMix (address, (float) row->volume.getValue(), row->mute.getToggleState());
                 };
+                row->volume.onValueChange = [safe, i, address, row, saveMix] {
+                    if (!safe || safe->peerAddress (i) != address) return;
+                    safe->processor.setRemotePeerLevelGain (i, (float) row->volume.getValue());
+                    if (! row->volume.isMouseButtonDown()) saveMix();
+                };
+                row->volume.onDragEnd = saveMix;
                 row->mute.setClickingTogglesState (true);
                 row->mute.setColour (juce::TextButton::buttonOnColourId, pal().danger);
                 row->mute.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
                 row->mute.setTooltip (TRANS ("Stop receiving audio from this device"));
-                row->mute.onClick = [safe, i, row] {
-                    if (safe == nullptr) return;
-                    if (row->mute.getToggleState()) safe->processor.setRemotePeerRecvAllow (i, false);
-                    else                            safe->processor.setRemotePeerRecvActive (i, true);
+                row->mute.onClick = [safe, i, address, row, saveMix] {
+                    if (!safe || safe->peerAddress (i) != address) return;
+                    const bool allow = !row->mute.getToggleState();
+                    safe->processor.setRemotePeerRecvAllow (i, allow, true);
+                    if (! safe->masterMute.getToggleState()) {
+                        if (allow) safe->processor.setRemotePeerRecvActive (i, true);
+                        else safe->processor.setRemotePeerRecvAllow (i, false);
+                    }
+                    saveMix();
                 };
                 row->addAndMakeVisible (row->volume);
                 row->addAndMakeVisible (row->mute);
@@ -779,7 +947,7 @@ void SimpleMainView::updateDevices()
         {
             if (! row->volume.isMouseButtonDown())
                 row->volume.setValue (processor.getRemotePeerLevelGain (it.peerIndex), juce::dontSendNotification);
-            row->mute.setToggleState (! processor.getRemotePeerRecvAllow (it.peerIndex), juce::dontSendNotification);
+            row->mute.setToggleState (! processor.getRemotePeerRecvAllow (it.peerIndex, masterMute.getToggleState()), juce::dontSendNotification);
         }
     }
 

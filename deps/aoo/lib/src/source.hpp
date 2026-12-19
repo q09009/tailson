@@ -184,6 +184,7 @@ class source final : public isource {
     std::atomic<int32_t> activeplay_ { 0 };
     std::atomic<int32_t> flushingout_ { 0 };
     bool lastplay_ = false;
+    bool silentPause_ = false; // TailSON clock-only callbacks
     int32_t pushing_silent_frames_ = 0;
     
     // helper methods

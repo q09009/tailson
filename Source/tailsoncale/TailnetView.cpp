@@ -276,6 +276,7 @@ void TailnetView::updateCaptureLabel()
 
 void TailnetView::timerCallback()
 {
+    if (processor.appBackground() || !isShowing()) return;
     updateCaptureLabel();
     auto pending = processor.getPendingApprovalAddresses();
     if (pending != lastPending) rebuildRows();

@@ -24,6 +24,7 @@
 #include "tailsoncale/SystemAudioCapture.h"
 #include "tailsoncale/AutoReconnect.h"
 #include "tailsoncale/DevicePolicy.h"
+#include "tailsoncale/StreamPolicy.h"
 #include "tailsoncale/Presence.h"
 #include "tailsoncale/TailscaleStatus.h"
 #include "tailsoncale/AutoOutput.h"
@@ -695,6 +696,18 @@ public:
     void setCloseToTray(bool flag);
     // TailSON: UI theme, 0 = follow the system, 1 = dark, 2 = light
     int getUiTheme() const;
+    bool skipSilence() const { return mTsSkipSilence.load(); }
+    void setSkipSilence(bool enabled);
+    bool peerSkippingSilence(int index) const;
+    void saveDeviceMix(const String& address, float gain, bool muted);
+    void setAppBackground(bool flag) { mTsBackground = flag; }
+    bool appBackground() const { return mTsBackground.load(); }
+    struct StreamStats {
+        int64_t sent = 0, received = 0, lost = 0, gaps = 0;
+        uint32_t resumes = 0;
+        double seconds = 0;
+    };
+    StreamStats streamStats(int index) const;
     void setUiTheme(int theme);
     bool getAddressAutoReconnect(const String & ipaddr) const;
     void setAddressAutoReconnect(const String & ipaddr, bool flag);
@@ -1378,10 +1391,13 @@ private:
     void tsAutoReconnectTick();
     void tsRefreshTunnel();
     void tsLoadAccess();
+    std::map<String, tailsoncale::DeviceMix> mTsDeviceMix; // mPresenceLock
+    std::atomic<bool> mTsSkipSilence { true }, mTsBackground { false };
     void tsApplySendPolicy(RemotePeer* peer);
     void tsRefreshSendPolicy();
     tailsoncale::DevicePolicy mTsAccess; // guarded by mPresenceLock
-    StringArray mTsMutedPeers; // user choices survive reconnects within this session
+    StringArray mTsMutedPeers;
+    std::atomic<bool> mTsSendPrefsDirty { false };
    #if JUCE_WINDOWS || JUCE_ANDROID || JUCE_LINUX
     const bool mTsTailnetOnly = JUCEApplicationBase::isStandaloneApp();
    #else

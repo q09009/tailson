@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.5] — Silence, connection statistics and device preferences (2026-12-19)
+
+* System audio senders pause audio packets after two seconds of near-digital silence. Stream timing and connectivity probes continue. Turn off *Pause audio transmission during silence* in Settings for continuous streaming.
+* Android skips hidden UI refreshes and polls less frequently while idle. Receivers check for a replacement VPN address every second and let playback refill after a network gap before growing the jitter buffer.
+* Statistics shows each device's live traffic, audio format, local sample rate, ping, receive buffer, lost and skipped blocks, session age and recovery count.
+* The home screen distinguishes capture consent, output approval, silence, blocked connections and unreachable devices. Volume and mute choices are saved with approved addresses and cleared on revocation.
+
 ## [0.7.4] — Output handoff and network recovery (2026-12-19)
 
 * Switching a joined sender into an output and then joining from the former output starts a fresh audio handshake. A leftover receive connection could previously leave the two devices silent.

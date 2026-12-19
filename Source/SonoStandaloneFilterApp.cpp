@@ -866,6 +866,9 @@ public:
             mainWindow->pluginHolder->saveAudioDeviceState();
 
             if (auto * sonoproc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
+               #if JUCE_ANDROID
+                sonoproc->setAppBackground(true);
+               #endif
                 if (sonoproc->getNumberRemotePeers() == 0 && !mainWindow->pluginHolder->isInterAppAudioConnected()) {
                     // shutdown audio engine
                     DBG("no connections shutting down audio");
@@ -908,6 +911,11 @@ public:
 
     void resumed() override
     {
+       #if JUCE_ANDROID
+        if (mainWindow && mainWindow->pluginHolder)
+            if (auto* p = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get()))
+                p->setAppBackground(false);
+       #endif
         Desktop::getInstance().setScreenSaverEnabled(false);
         
 #if JUCE_STANDALONE_FILTER_WINDOW_USE_KIOSK_MODE
