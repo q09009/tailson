@@ -2,6 +2,13 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.7.6 verification (2026-12-19)
+
+* Windows Release and Android debug and unsigned release builds report 0.7.6. The debug signing certificate matches 0.7.5.
+* Tests cover clock offset and directional delay estimates, the 60-second window, stale and invalid samples, jitter, loss, audio returns and timeouts at 44.1 and 48 kHz.
+* A local Windows harness ran two processors on different UDP ports with simulated discovery and a 30 ms capture queue. Both directions reported timing data. Each endpoint initiated three audio echoes and rejected a second concurrent request. The output role did not change. The 250 ms receive buffers produced a round trip of about 520 ms in this setup.
+* On a phone and PC, install 0.7.6 on both devices, join as usual and open Statistics. Check the graph during playback and silence. Start a measurement from either side. Confirm that no pulse is audible and ordinary playback continues. Repeat with devices swapped and check that a long Bluetooth name wraps. Real device audio and Bluetooth playback delays are outside the local harness.
+
 ## 0.7.5 verification (2026-12-19)
 
 * Windows Release, Android debug and unsigned release builds report 0.7.5. The debug signing certificate matches the local 0.7.4 build.
@@ -29,7 +36,7 @@ Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, T
 
 ## Automated
 
-`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 45 groups / 786 checks, 0 failures** (0.7.5, 2026-12-19, including approval, output handoff, mute, session expiry and tunnel address checks)
+`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 48 groups / 813 checks, 0 failures** (0.7.6, 2026-12-19, including approval, output handoff, mute, session expiry and tunnel address checks)
 
 | Test | What it proves |
 |---|---|

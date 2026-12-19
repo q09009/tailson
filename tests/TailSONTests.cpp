@@ -7,6 +7,7 @@
 #include <JuceHeader.h>
 #include "../Source/tailsoncale/CaptureFifo.h"
 #include "../Source/tailsoncale/StreamPolicy.h"
+#include "../Source/tailsoncale/LatencyDiagnostics.h"
 #include "../Source/tailsoncale/TailscaleStatus.h"
 #include "../Source/tailsoncale/SystemAudioCapture.h"
 #include "../Source/tailsoncale/AutoReconnect.h"
@@ -691,6 +692,70 @@ public:
 };
 
 static DevicePolicyTests devicePolicyTests;
+class DelayTests : public juce::UnitTest
+{
+public:
+    DelayTests() : juce::UnitTest ("Latency diagnostics", "TailSON") {}
+    void runTest() override
+    {
+        using namespace tailsoncale;
+        beginTest ("clock skew, asymmetric delays and direction");
+        for (bool tx : { false, true }) {
+            DelayHistory history;
+            history.outgoing = tx;
+            DelaySample s;
+            s.capture = 20; s.codec = 5; s.buffer = 150; s.output = 10;
+            history.push (s, 5005, 4995);
+            s.time = 2000;
+            history.push (s, 5008, 4993);
+            auto view = history.summary (2000);
+            expectEquals (view.count, 2);
+            expectEquals (view.latest().network, tx ? 8.0 : 7.0);
+            expectEquals (view.low, 190.0);
+            expectEquals (view.high, tx ? 193.0 : 192.0);
+            expectEquals (view.mean, tx ? 191.5 : 191.0);
+            expectEquals (view.jitter, 5.0);
+            expect (!view.current (9000));
+            expectEquals (history.summary (60000).count, 1);
+            expectEquals (history.summary (62000).count, 0);
+        }
+        beginTest ("bounded time window, missing timing and loss");
+        DelayHistory history;
+        DelaySample s;
+        for (int i = 0; i < 120; ++i) {
+            s.time = i * 1000;
+            if (i == 115) ++s.losses;
+            history.push (s, 12, -6);
+        }
+        s.capture = -1;
+        history.push (s, 1, -1);
+        s.capture = 0;
+        history.push (s, -1, 1);
+        const auto view = history.summary (119000);
+        expectEquals (view.count, 60);
+        expectEquals (view.latest().rtt, 18.0);
+        expect (view.interrupted);
+
+        beginTest ("three audio returns, reset and bounded timeout");
+        for (int rate : {44100, 48000}) {
+            AudioProbe probe;
+            probe.reset (rate);
+            std::vector<float> samples ((size_t) rate / 10, 0.0f);
+            for (int i = 0; i < 50 && !probe.done; ++i)
+                probe.process (samples.data(), (int) samples.size());
+            expect (probe.done && probe.count == 3);
+            expectWithinAbsoluteError (probe.total / 3.0, 100.0, 0.1);
+            probe.reset (rate);
+            for (int i = 0; i < 50; ++i) {
+                std::fill (samples.begin(), samples.end(), 0);
+                probe.process (samples.data(), (int) samples.size());
+            }
+            expect (probe.done && probe.count == 0);
+        }
+    }
+};
+static DelayTests delayTests;
+
 class StreamPolicyTests : public juce::UnitTest
 {
 public:

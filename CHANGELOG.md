@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.6] — Audio latency diagnostics (2026-12-19)
+
+* Long headphone names wrap separately on the home screen and device rows.
+* Statistics shows the estimated app-to-app delay with five components, a 60-second graph, minimum, mean, maximum, RTT jitter and connection stability.
+* Each connected device has an audio round-trip test. Three synthetic pulses travel over a separate mono echo stream. The measurement excludes Bluetooth and acoustic playback.
+
 ## [0.7.5] — Silence, connection statistics and device preferences (2026-12-19)
 
 * System audio senders pause audio packets after two seconds of near-digital silence. Stream timing and connectivity probes continue. Turn off *Pause audio transmission during silence* in Settings for continuous streaming.

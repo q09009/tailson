@@ -283,6 +283,18 @@ struct SonobusAudioProcessor::RemotePeer {
     aoo::isink::pointer echosink;
     aoo::isource::pointer echosource;
     bool activeLatencyTest = false;
+    CriticalSection diagnosticsLock;
+    tailsoncale::DelayHistory delays;
+    tailsoncale::AudioProbe probe;
+    bool manualProbe = false;
+    std::atomic<double> probeResult { 0 };
+    double probeDeadline = 0;
+    float codecDelay() const {
+        aoo_format_storage fmt {};
+        if (!oursource->get_format(fmt) || fmt.header.samplerate <= 0) return 0;
+        return 500.0f * fmt.header.blocksize / fmt.header.samplerate
+             + (String(fmt.header.codec) == AOO_CODEC_OPUS ? 2.5f : 0.0f);
+    }
     std::unique_ptr<MTDM> latencyProcessor;
     std::unique_ptr<LatencyMeasurer> latencyMeasurer;
 
@@ -2729,8 +2741,20 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
 
             try {
                 outmsg << osc::BeginMessage(SONOBUS_FULLMSG_PINGACK)
-                << osc::TimeTag(tt) << osc::TimeTag(tt2)
-                << osc::EndMessage;
+                << osc::TimeTag(tt) << osc::TimeTag(tt2);
+                // Optional timing fields follow the original two arguments.
+                // Only exchange them with established, approved TailSON peers.
+                if (mTsTailnetOnly && getSampleRate() > 0) {
+                    const ScopedReadLock sl(mCoreLock);
+                    auto* peer = findRemotePeer(endpoint, -1);
+                    if (peer && peer->tsSessionUp) {
+                        outmsg << (mSysCaptureEnabled.get() ? mTsCaptureQueueMs.load() : -1.0f)
+                               << peer->codecDelay() << (float)peer->buffertimeMs
+                               << (float)(1000.0 * currSamplesPerBlock / getSampleRate())
+                               << osc::TimeTag(aoo_osctime_get());
+                    }
+                }
+                outmsg << osc::EndMessage;
             }
             catch (const osc::Exception& e){
                 DBG("exception in pingack message constructions: " << e.what());
@@ -2751,7 +2775,33 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             auto tt2 = (it++)->AsTimeTag();
             auto tt3 = aoo_osctime_get(); // use real system time
 
-            handlePingEvent(endpoint, tt, tt2, tt3); // jlc
+            handlePingEvent(endpoint, tt, tt2, tt3);
+            if (mTsTailnetOnly && message.ArgumentCount() == 7 && getSampleRate() > 0) {
+                const float capture = (it++)->AsFloat();
+                const float codec = (it++)->AsFloat();
+                const float buffer = (it++)->AsFloat();
+                const float block = (it++)->AsFloat();
+                const auto reply = (it++)->AsTimeTag();
+                const ScopedReadLock sl(mCoreLock);
+                auto* peer = findRemotePeer(endpoint, -1);
+                if (peer && peer->tsSessionUp) {
+                    const bool tx = mSysCaptureEnabled.get();
+                    tailsoncale::DelaySample sample;
+                    sample.time = Time::getMillisecondCounterHiRes();
+                    sample.capture = tx ? mTsCaptureQueueMs.load() : capture;
+                    sample.codec = tx ? peer->codecDelay() : codec;
+                    sample.output = tx ? block : 1000.0 * currSamplesPerBlock / getSampleRate();
+                    sample.buffer = jmax(sample.output, tx ? (double)buffer : (double)peer->buffertimeMs);
+                    sample.losses = peer->tsLost.load() + peer->tsGaps.load();
+                    const ScopedLock lock(peer->diagnosticsLock);
+                    if (peer->delays.outgoing != tx) {
+                        peer->delays = {};
+                        peer->delays.outgoing = tx;
+                    }
+                    peer->delays.push(sample, 1000.0 * aoo_osctime_duration(tt, tt2),
+                                      1000.0 * aoo_osctime_duration(tt3, reply));
+                }
+            }
 
         }
         else if (type == SONOBUS_MSGTYPE_PEERINFO) {
@@ -3848,8 +3898,14 @@ int32_t SonobusAudioProcessor::handleSourceEvents(const aoo_event ** events, int
                 // now we need to set our latency and echo source to match our main source's format
                 aoo_format_storage fmt;
                 if (peer->oursource->get_format(fmt) > 0) {
-                    peer->latencysource->set_format(fmt.header);
-                    peer->echosource->set_format(fmt.header);
+                    // Both diagnostic streams are mono. Do not copy other
+                    // channels from the shared audio scratch buffer.
+                    auto diagnostic = fmt;
+                    if (String(fmt.header.codec) == AOO_CODEC_OPUS)
+                        reinterpret_cast<aoo_format_opus*>(&diagnostic)->bitrate /= jmax(1, fmt.header.nchannels);
+                    diagnostic.header.nchannels = 1;
+                    peer->latencysource->set_format(diagnostic.header);
+                    peer->echosource->set_format(diagnostic.header);
 
                     AudioCodecFormatCodec codec = String(fmt.header.codec) == AOO_CODEC_OPUS ? CodecOpus : CodecPCM;
                     if (codec == CodecOpus) {
@@ -5811,7 +5867,7 @@ bool SonobusAudioProcessor::getRemotePeerLatencyInfo(int index, LatencyInfo & re
         RemotePeer * remote = mRemotePeers.getUnchecked(index);
 
 #if 1
-        if (remote->activeLatencyTest && remote->latencyMeasurer) {
+        if (remote->activeLatencyTest && !remote->manualProbe && remote->latencyMeasurer) {
             if (remote->latencyMeasurer->state > 1 /*remote->latencyMeasurer->measurementCount */) {
 
                 DBG("Latency calculated: " << remote->latencyMeasurer->latencyMs);
@@ -5979,10 +6035,15 @@ bool SonobusAudioProcessor::startRemotePeerLatencyTest(int index, float duration
             remote->latencysink->reset();
             remote->latencysource->remove_all();
 
-            remote->latencysink->invite_source(remote->endpoint, remote->remoteSourceId+ECHO_ID_OFFSET, endpoint_send);
+            // A one-way sender may only know the sink ID. AOO uses the
+            // same base ID in both directions for this endpoint.
+            const int source = remote->remoteSourceId > 0 ? remote->remoteSourceId : remote->remoteSinkId;
+            const int sink = remote->remoteSinkId > 0 ? remote->remoteSinkId : source;
+            if (source <= 0 || sink <= 0) return false;
+            remote->latencysink->invite_source(remote->endpoint, source + ECHO_ID_OFFSET, endpoint_send);
             
             // start our latency source sending to remote's echosink
-            remote->latencysource->add_sink(remote->endpoint, remote->remoteSinkId+ECHO_ID_OFFSET, endpoint_send);            
+            remote->latencysource->add_sink(remote->endpoint, sink + ECHO_ID_OFFSET, endpoint_send);
             remote->latencysource->start();
             
 #if 1
@@ -6014,7 +6075,8 @@ bool SonobusAudioProcessor::stopRemotePeerLatencyTest(int index)
             remote->latencysource->remove_all();
             remote->latencysource->stop();
 
-            remote->activeLatencyTest = false;            
+            remote->activeLatencyTest = false;
+            remote->manualProbe = false;
         }
         return true;
     }
@@ -7714,6 +7776,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         if (mSysCaptureEnabled.get() && mSysCaptureReadable.get() && mSysCaptureBuffer.getNumSamples() >= numSamples && buffer.getNumChannels() >= 1) {
             float * capL = mSysCaptureBuffer.getWritePointer(0);
             float * capR = mSysCaptureBuffer.getWritePointer(1);
+            mTsCaptureQueueMs = 1000.0f * mSystemCapture->getFifoLevelFrames() / jmax(1.0, getSampleRate());
             mSystemCapture->read(capL, capR, numSamples);
             if (buffer.getNumChannels() >= 2 && jmax(mainBusInputChannels, 2) >= 2) {
                 buffer.copyFrom(0, 0, capL, numSamples);
@@ -8327,24 +8390,21 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
                         //DBG("received something from our latency sink");
                     }
 
-                    // hear latency measure stuff (recv into right channel)
-                    if (hearlatencytest) {
-                        tempBuffer.addFrom(mainBusOutputChannels > 1 ? 1 : 0, 0, workBuffer, 0, 0, numSamples);
+                    if (remote->manualProbe) {
+                        auto& probe = remote->probe;
+                        probe.process(workBuffer.getWritePointer(0), numSamples);
+                        if (probe.done)
+                            remote->probeResult = probe.count == 3 ? probe.total / 3.0 : -1.0;
+                    } else {
+                        if (hearlatencytest)
+                            tempBuffer.addFrom(mainBusOutputChannels > 1 ? 1 : 0, 0, workBuffer, 0, 0, numSamples);
+
+                        remote->latencyMeasurer->processInput(workBuffer.getWritePointer(0), (int)lrint(getSampleRate()), numSamples);
+                        remote->latencyMeasurer->processOutput(workBuffer.getWritePointer(0));
+
+                        if (hearlatencytest)
+                            tempBuffer.addFrom(0, 0, workBuffer, 0, 0, numSamples);
                     }
-
-#if 1
-                    remote->latencyMeasurer->processInput(workBuffer.getWritePointer(0), (int)lrint(getSampleRate()), numSamples);
-                    remote->latencyMeasurer->processOutput(workBuffer.getWritePointer(0));
-#else
-                    remote->latencyProcessor->process(numSamples, workBuffer.getWritePointer(0), workBuffer.getWritePointer(0));
-#endif
-
-                    // hear latency measure stuff (send into left channel)
-                    if (hearlatencytest) {
-                        tempBuffer.addFrom(0, 0, workBuffer, 0, 0, numSamples);
-                    }
-
-                    
                     remote->latencysource->process((const float **)workBuffer.getArrayOfReadPointers(), numSamples, t);
                 }
             }
@@ -10095,6 +10155,7 @@ bool SonobusAudioProcessor::setSystemAudioCaptureEnabled(bool enable)
     if (!mSystemCapture) mSystemCapture = std::make_unique<tailsoncale::SystemAudioCapture>();
     if (enable && !tailsoncale::SystemAudioCapture::isSupported()) return false;
 
+    mTsCaptureQueueMs = -1.0f;
     mSysCaptureEnabled = enable;
     mGlobalState.setProperty(tsSysCaptureKey, enable, nullptr);
     storeGlobalState();
@@ -10974,8 +11035,57 @@ void SonobusAudioProcessor::tsRefreshSendPolicy()
     for (auto* peer : mRemotePeers) tsApplySendPolicy(peer);
 }
 
+SonobusAudioProcessor::DelayStats SonobusAudioProcessor::delayStats(int index) const
+{
+    const ScopedReadLock guard(mCoreLock);
+    DelayStats stats;
+    if (!isPositiveAndBelow(index, mRemotePeers.size())) return stats;
+    const auto* peer = mRemotePeers[index];
+    stats.running = peer->manualProbe;
+    stats.audioRoundTrip = peer->probeResult.load();
+    const ScopedLock lock(peer->diagnosticsLock);
+    stats.history = peer->delays.summary(Time::getMillisecondCounterHiRes());
+    return stats;
+}
+
+bool SonobusAudioProcessor::startAudioProbe(const String& address)
+{
+    const ScopedWriteLock guard(mCoreLock);
+    const int index = findRemotePeerIndexByAddress(address);
+    if (index < 0 || !mTsTailnetOnly || !tunnelReady() || !isAddressApproved(address)
+        || !getRemotePeerConnected(index) || getSampleRate() <= 0) return false;
+    auto* peer = mRemotePeers[index];
+    if (peer->activeLatencyTest || peer->blockedUs || !startRemotePeerLatencyTest(index)) return false;
+    peer->probe.reset(roundToInt(getSampleRate()));
+    peer->probeResult = 0;
+    peer->probeDeadline = Time::getMillisecondCounterHiRes() + 12000;
+    peer->manualProbe = true;
+    mTsProbesPending = true;
+    return true;
+}
+
+void SonobusAudioProcessor::finishAudioProbes()
+{
+    if (!mTsProbesPending) return;
+    const auto now = Time::getMillisecondCounterHiRes();
+    const ScopedWriteLock guard(mCoreLock);
+    mTsProbesPending = false;
+    for (int i = 0; i < mRemotePeers.size(); ++i) {
+        auto* peer = mRemotePeers[i];
+        if (!peer->manualProbe) continue;
+        if (peer->probeResult == 0 && now < peer->probeDeadline && peer->tsSessionUp
+            && peer->probe.hz == roundToInt(getSampleRate())) {
+            mTsProbesPending = true;
+            continue;
+        }
+        if (peer->probeResult == 0) peer->probeResult = -1;
+        stopRemotePeerLatencyTest(i);
+    }
+}
+
 void SonobusAudioProcessor::tsRolesTick()
 {
+    finishAudioProbes();
     const double now = Time::getMillisecondCounterHiRes();
 
     if (isOutputDevice()) {

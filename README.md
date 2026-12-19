@@ -39,6 +39,8 @@ The home screen lists the devices on your tailnet with their role (Output / Join
 
 Open **Statistics** to see traffic per device. Rates include control traffic, so a silent connection can still show a small transfer. The output remembers each approved device's volume and mute. Revoking the device removes these preferences.
 
+With both devices on 0.7.6, **Statistics** shows a rolling 60-second estimate of one-way app delay. It includes the capture queue, codec framing, network, receive buffer and one output block. Choose **Measure audio RTT** to average three round trips through the audio engine. The test uses a dedicated signal and requires no microphone. Neither figure includes the Bluetooth headset or the time sound takes to reach your ears.
+
 After two seconds of digital silence, TailSON keeps the session alive and pauses audio packets. Disable **Settings → Pause audio transmission during silence** to stream continuously.
 
 Defaults are tuned for music: stereo 48 kHz, PCM 16-bit, 250 ms jitter buffer that grows on dropouts (150 / 80 ms presets for less delay). Choose Opus (128–256 kbps/ch) when the link is a DERP relay or mobile data.

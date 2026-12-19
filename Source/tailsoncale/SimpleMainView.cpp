@@ -14,6 +14,17 @@ namespace {
         l.setMinimumHorizontalScale (0.75f);
     }
 
+    int wrappedHeight (const juce::Label& label, int width)
+    {
+        if (label.getText().isEmpty() || width <= 12) return 0;
+        juce::AttributedString text;
+        text.append (label.getText(), label.getFont());
+        text.setWordWrap (juce::AttributedString::WordWrap::byChar);
+        juce::TextLayout layout;
+        layout.createLayout (text, (float) (width - 12));
+        return juce::jmax (20, layout.getNumLines() * (int) std::ceil (label.getFont().getHeight() + 3) + 4);
+    }
+
     void styleSlider (juce::Slider& s)
     {
         s.setRange (0.0, 2.0, 0.0);
@@ -358,14 +369,15 @@ void SimpleMainView::resized()
     }
 
     const bool output = processor.isOutputDevice();
-    const int statusH = roleStatus.getText().containsChar ('\n') ? 40 : 22;
+    const int statusH = juce::jlimit (22, 68, wrappedHeight (roleStatus, r.getWidth() - 32));
     const int cardH = output ? 16 + 44 + 10 + 28 + 8 + statusH + 10 + 32 + 8 + 32 + 16
                              : 16 + 44 + 10 + 28 + 12 + 48 + 8 + statusH + (qualityLabel.getText().isNotEmpty() ? 20 : 0) + 14;
-    deviceCardBounds = r.removeFromTop (cardH);
+    const int headsetExtra = juce::jmax (0, wrappedHeight (deviceTitle, r.getWidth() - 88) - 20);
+    deviceCardBounds = r.removeFromTop (cardH + headsetExtra);
     {
         auto c = deviceCardBounds.reduced (16, 16);
-        auto head = c.removeFromTop (44);
-        avatarBounds = head.removeFromLeft (44);
+        auto head = c.removeFromTop (44 + headsetExtra);
+        avatarBounds = head.removeFromLeft (44).withHeight (44);
         head.removeFromLeft (12);
         deviceName.setBounds (head.removeFromTop (24));
         deviceTitle.setBounds (head);
@@ -406,7 +418,8 @@ void SimpleMainView::resized()
     int y = 0;
     for (auto* row : deviceRows)
     {
-        const int h = row->hasControls ? 104 : 64;
+        row->extraHeight = wrappedHeight (row->headphones, w - 24);
+        const int h = (row->hasControls ? 104 : 64) + row->extraHeight;
         row->setBounds (0, y, w, h);
         y += h + 8;
     }
@@ -499,13 +512,110 @@ void SimpleMainView::updateStats()
         item.values.add (juce::String ((juce::int64) data.gaps));
         item.values.add (juce::String::formatted ("%02d:%02d:%02d", (int) data.seconds / 3600, (int) data.seconds / 60 % 60, (int) data.seconds % 60));
         item.values.add (juce::String ((int) data.resumes));
+        const auto diagnostics = processor.delayStats (i);
+        item.history = diagnostics.history;
+        item.outgoing = !processor.isOutputDevice();
+        item.running = diagnostics.running;
+        item.result = diagnostics.audioRoundTrip;
+        const int slot = statsList.items.size();
+        if (slot >= statsList.buttons.size())
+        {
+            auto* button = statsList.buttons.add (new juce::TextButton());
+            statsList.addAndMakeVisible (button);
+        }
+        auto* button = statsList.buttons[slot];
+        button->setButtonText (item.running ? TRANS ("Measuring...") : TRANS ("Measure audio RTT"));
+        button->setEnabled (item.connected && !item.running && processor.tunnelReady());
+        button->onClick = [this, ip] {
+            processor.startAudioProbe (ip);
+            lastStats = 0;
+        };
         statsList.items.add (item);
     }
     counters.swap (next);
+    statsList.buttons.removeRange (statsList.items.size(), statsList.buttons.size() - statsList.items.size());
     const int height = juce::jmax (80, statsList.items.size() * StatsList::stride);
     const int bar = height > statsViewport.getHeight() ? statsViewport.getScrollBarThickness() + 4 : 0;
     statsList.setSize (juce::jmax (1, statsViewport.getWidth() - bar), height);
+    for (int i = 0; i < statsList.buttons.size(); ++i)
+        statsList.buttons[i]->setBounds (14, i * StatsList::stride + 427, statsList.getWidth() - 28, 34);
     statsList.repaint();
+}
+
+void SimpleMainView::StatsList::drawDelay (juce::Graphics& g, juce::Rectangle<int> area, const Item& item)
+{
+    const auto& p = colours;
+    const auto& series = item.history;
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto& current = series.latest();
+    const bool valid = item.connected && series.current (now);
+    const auto ms = [] (double n) { return juce::String (n, 1) + " ms"; };
+    auto line = [&] (const juce::String& label, const juce::String& value, juce::Colour colour, int height = 20) {
+        auto row = area.removeFromTop (height);
+        g.setFont (13.0f);
+        g.setColour (p.dim);
+        g.drawFittedText (label, row.removeFromLeft (row.getWidth() * 55 / 100), juce::Justification::centredLeft, 1);
+        g.setColour (colour);
+        g.setFont (juce::Font (height > 24 ? 19.0f : 14.0f, juce::Font::bold));
+        g.drawFittedText (value, row, juce::Justification::centredRight, 1);
+    };
+    line (item.outgoing ? TRANS ("Estimated send delay") : TRANS ("Estimated receive delay"),
+          valid ? ms (current.total()) : "-", p.accent, 28);
+    g.setColour (p.dim);
+    g.setFont (12.0f);
+    g.drawFittedText (valid ? TRANS ("App to app, excluding Bluetooth") : TRANS ("Waiting for timing data from both devices"),
+                      area.removeFromTop (18), juce::Justification::centredLeft, 1);
+    auto chart = area.removeFromTop (72);
+    g.setColour (p.raised);
+    g.fillRoundedRectangle (chart.toFloat(), 8);
+    chart.reduce (8, 8);
+    const double span = juce::jmax (10.0, series.high - series.low);
+    const double base = (series.high + series.low - span) * 0.5;
+    juce::Point<float> previous;
+    g.setColour (p.accent);
+    for (int i = 0; i < series.count; ++i)
+    {
+        const auto& sample = series.samples[(size_t) i];
+        const float x = chart.getRight() - chart.getWidth() * (float) ((now - sample.time) / 60000.0);
+        const float y = chart.getBottom() - chart.getHeight() * (float) ((sample.total() - base) / span);
+        const juce::Point<float> point (x, y);
+        if (i && sample.time - series.samples[(size_t) i - 1].time <= 5000)
+            g.drawLine (juce::Line<float> (previous, point), 2.0f);
+        g.fillEllipse (x - 2, y - 2, 4, 4);
+        previous = point;
+    }
+    g.setColour (p.dim);
+    g.setFont (12.0f);
+    auto legend = area.removeFromTop (20);
+    g.drawText (TRANS ("60 s ago"), legend, juce::Justification::centredLeft);
+    g.drawText (TRANS ("Now"), legend, juce::Justification::centredRight);
+    const juce::StringArray labels { TRANS ("Minimum"), TRANS ("Average"), TRANS ("Maximum") };
+    const double values[] { series.low, series.mean, series.high };
+    auto summary = area.removeFromTop (40);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto cell = summary.removeFromLeft (summary.getWidth() / (3 - i));
+        g.setFont (12.0f);
+        g.setColour (p.dim);
+        g.drawText (labels[i], cell.removeFromTop (16), juce::Justification::centred);
+        g.setFont (14.0f);
+        g.setColour (p.text);
+        g.drawFittedText (series.count ? ms (values[i]) : "-", cell, juce::Justification::centred, 1);
+    }
+    line (TRANS ("Capture queue"), valid ? ms (current.capture) : "-", p.text);
+    line (TRANS ("Codec / framing"), valid ? ms (current.codec) : "-", p.text);
+    line (TRANS ("Network, one way"), valid ? ms (current.network) : "-", p.text);
+    line (TRANS ("Receive buffer"), valid ? ms (current.buffer) : "-", p.text);
+    line (TRANS ("Output block"), valid ? ms (current.output) : "-", p.text);
+    const bool ready = valid && series.count >= 3;
+    const bool poor = series.interrupted || series.jitter >= 30;
+    line (TRANS ("RTT jitter"), ready ? ms (series.jitter) : "-", p.text);
+    line (TRANS ("Stability"), !ready ? TRANS ("Pending") : poor ? TRANS ("Unstable")
+        : series.jitter >= 10 ? TRANS ("Variable") : TRANS ("Stable"),
+        !ready ? p.dim : (poor || series.jitter >= 10) ? p.warn : p.ok);
+    area.removeFromTop (6);
+    line (TRANS ("Audio RTT (3 probes)"), item.running ? TRANS ("Measuring...") : item.result < 0
+          ? TRANS ("Timed out") : item.result > 0 ? ms (item.result) : "-", p.accent, 26);
 }
 
 void SimpleMainView::StatsList::paint (juce::Graphics& g)
@@ -536,6 +646,7 @@ void SimpleMainView::StatsList::paint (juce::Graphics& g)
         g.drawText (item.state + (item.detail.isEmpty() ? juce::String() : separator() + item.detail),
                     r.removeFromTop (22), juce::Justification::centredLeft);
         r.removeFromTop (8);
+        drawDelay (g, r.removeFromTop (412), item);
         auto rates = r.removeFromTop (76);
         auto drawRate = [&] (juce::Rectangle<int> area, const juce::String& label,
                              const juce::String& speed, const juce::String& total) {
@@ -622,11 +733,12 @@ juce::String SimpleMainView::captureText() const
 
 void SimpleMainView::updateThisDevice()
 {
-    juce::String nameText = processor.getDeviceName();
     const auto local = processor.getLocalOutputState();
-    if (local.headphones)
-        nameText << separator() << TRANS ("Headphones") << (local.headphonesName.isNotEmpty() ? ": " + local.headphonesName : juce::String());
-    deviceName.setText (nameText, juce::dontSendNotification);
+    const auto subtitle = !local.headphones ? TRANS ("This device")
+        : local.headphonesName.isEmpty() ? TRANS ("Headphones") : local.headphonesName;
+    const bool headsetChanged = subtitle != deviceTitle.getText();
+    deviceTitle.setText (subtitle, juce::dontSendNotification);
+    deviceName.setText (processor.getDeviceName(), juce::dontSendNotification);
 
     const bool output = processor.isOutputDevice();
     const bool joined = processor.isJoined();
@@ -706,12 +818,12 @@ void SimpleMainView::updateThisDevice()
         }
     }
     if (! processor.tunnelReady()) s = TRANS ("Waiting for Tailscale");
-    const bool linesChanged = roleStatus.getText().containsChar ('\n') != s.containsChar ('\n');
+    const bool linesChanged = roleStatus.getText() != s;
     roleStatus.setText (s, juce::dontSendNotification);
     const bool qualityChanged = linesChanged || qualityLabel.getText().isEmpty() != q.isEmpty();
     qualityLabel.setText (q, juce::dontSendNotification);
 
-    if (layoutChanged || qualityChanged) { resized(); repaint(); }
+    if (headsetChanged || layoutChanged || qualityChanged) { resized(); repaint(); }
 }
 
 //==============================================================================
@@ -856,7 +968,8 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
         }
 
         if (running && pit->second.info.headphones)
-            parts.add (TRANS ("Headphones") + (pit->second.info.headphonesName.isNotEmpty() ? ": " + pit->second.info.headphonesName : juce::String()));
+            it.headphones = pit->second.info.headphonesName.isNotEmpty()
+                ? pit->second.info.headphonesName : TRANS ("Headphones");
         if (tp != nullptr && tp->online && tp->connectionType() != "idle")
             parts.add (tp->connectionType());
         if (connected && iAmOutput)
@@ -883,7 +996,7 @@ void SimpleMainView::updateDevices()
 
     juce::StringArray keys;
     for (auto& it : items)
-        keys.add (it.address + "|" + juce::String (it.peerIndex) + "|" + ((iAmOutput && it.peerIndex >= 0) ? "c" : ""));
+        keys.add (it.address + "|" + it.headphones + "|" + juce::String (it.peerIndex) + "|" + ((iAmOutput && it.peerIndex >= 0) ? "c" : ""));
 
     if (keys != rowKeys)
     {
@@ -895,6 +1008,9 @@ void SimpleMainView::updateDevices()
             auto* row = deviceRows.add (new DeviceRow());
             styleLabel (row->name, 15.0f, true, pal().text);
             styleLabel (row->detail, 12.0f, false, pal().dim);
+            styleLabel (row->headphones, 13.0f, false, pal().text);
+            row->headphones.setText (it.headphones, juce::dontSendNotification);
+            row->addAndMakeVisible (row->headphones);
             row->palette = &laf.palette();
             row->hasControls = iAmOutput && it.peerIndex >= 0;
             const int i = it.peerIndex;
@@ -1007,6 +1123,7 @@ void SimpleMainView::DeviceRow::resized()
     if (hasControls) mute.setBounds (top.removeFromRight (80).withSizeKeepingCentre (80, 30));
     name.setBounds (top.removeFromTop (22));
     detail.setBounds (top);
+    headphones.setBounds (r.removeFromTop (extraHeight));
     if (hasControls)
         volume.setBounds (r.removeFromTop (28).withTrimmedLeft (38 + 4));
 }

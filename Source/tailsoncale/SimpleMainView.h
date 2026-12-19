@@ -14,6 +14,7 @@
 #include <map>
 #include "TailscaleStatus.h"
 #include "Theme.h"
+#include "LatencyDiagnostics.h"
 
 class SonobusAudioProcessor;
 
@@ -47,10 +48,14 @@ private:
     {
         struct Item {
             ::juce::String name, detail, state, tx, rx, txTotal, rxTotal;
-            bool connected = false;
+            bool connected = false, outgoing = false, running = false;
+            double result = 0;
+            DelaySummary history;
             ::juce::StringArray values;
         };
-        static constexpr int stride = 348;
+        static constexpr int stride = 760;
+        ::juce::OwnedArray<::juce::TextButton> buttons;
+        void drawDelay (::juce::Graphics&, ::juce::Rectangle<int>, const Item&);
         ::juce::Array<Item> items;
         Palette colours = Palette::dark();
         void paint (::juce::Graphics&) override;
@@ -58,7 +63,7 @@ private:
 
     struct DeviceItem
     {
-        ::juce::String address, name, status;
+        ::juce::String address, name, status, headphones;
         ::juce::Colour dot;
         int peerIndex = -1;       // connected SonoBus peer, -1 if none
         int order = 0;            // sort: output, joined, running, online, offline
@@ -66,7 +71,8 @@ private:
 
     struct DeviceRow : public Component
     {
-        ::juce::Label name, detail;
+        ::juce::Label name, detail, headphones;
+        int extraHeight = 0;
         ::juce::Slider volume { ::juce::Slider::LinearHorizontal, ::juce::Slider::NoTextBox };
         ::juce::TextButton mute { TRANS ("Mute") };
         ::juce::Colour dot;
