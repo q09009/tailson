@@ -2,6 +2,14 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.7.4 role reversal and recovery (2026-12-19)
+
+* Two Windows processors on separate UDP ports used simulated capture and discovery with real AOO packets. Six reversals passed across three orders (old output off first, off with an intervening discovery tick, and new output on first). Packet counts increased after every switch.
+* Dropping traffic for longer than the 7 s silence threshold and then restoring it kept the original session alive. Packet counts increased over seven follow-up observations without a forced reconnect.
+* All 11 local integration checks for approval, audio frames, mute, revocation and blocking passed. The local Tailscale UDP round trip and WASAPI capture passed. The FIFO test checks 10 ms capture chunks, initial headroom, and fallback after starvation.
+* To repeat on devices, join a PC to a phone output, turn output off on the phone and on at the PC without pressing Leave. Join from the phone and grant capture and output consent as requested. Check playback, then reverse the roles. Repeat with a pause between toggles and with the new output enabled first.
+* With each side acting as output, switch the phone from Wi-Fi to mobile data during playback. Listen for a second interruption after sound returns. Compare Android-to-PC latency using the same PC playback buffer and network as 0.7.3. Phone measurements are pending.
+
 ## 0.7.3 verification on Windows (2026-12-18)
 
 * Windows Release executable and Android debug and unsigned release APKs built. All report 0.7.3. The debug APK signature verified.
@@ -13,7 +21,7 @@ Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, T
 
 ## Automated
 
-`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 40 groups / 636 checks, 0 failures** (0.7.3, 2026-12-18, including approval, output handoff, mute, session expiry and tunnel address checks)
+`build\TailSONTests_artefacts\Release\TailSONTests.exe` — **PASS, 42 groups / 757 checks, 0 failures** (0.7.4, 2026-12-19, including approval, output handoff, mute, session expiry and tunnel address checks)
 
 | Test | What it proves |
 |---|---|
@@ -25,9 +33,9 @@ Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, T
 | TailscaleStatus: JSON | Running state, self/peers, IPv4 preferred, online-first sort, direct vs DERP vs idle |
 | TailscaleStatus: garbage | error reported, no crash |
 | Address ranges | 100.64.0.0/10 and fd7a:115c:a1e0::/48 |
-| ReconnectPolicy (7 cases) | invite backoff 2→4→8 s … capped at 60 s; nothing while up or unreachable; re-invite while reachable-but-not-accepted, backoff reset after success; after a silent gap: jittered drop (0.5–3 s), ≥ 1.5 s pause, re-invite; no drop if the other side already reconnected; jitter differs per device |
+| ReconnectPolicy (8 cases) | Invite backoff from 2 to 60 s, stale session detection, randomized delay of 1.2 to 2.4 s before disconnect, at least 1 s before a retry, cancellation when the stream responds or the peer reconnects |
 
-Windows build with auto-reconnect: app launches and runs 10 s without crash; Android debug APK builds. Reconnect behaviour itself is **not tested on real devices** — use the procedure below.
+On 0.7.3, real devices recovered after Wi-Fi to cellular handoff and airplane mode. A second interruption sometimes followed the handoff. The 0.7.4 recovery change has been tested locally on Windows.
 
 ## Automatic output switching manual test (0.6.0)
 

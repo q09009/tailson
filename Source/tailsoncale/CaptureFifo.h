@@ -25,10 +25,11 @@ public:
     static constexpr int numChannels = 2;
 
     /** capacityFrames: total ring size. targetFrames: desired steady state fill level. */
-    void prepare (int capacityFrames, int targetFrames, int maxReadFrames)
+    void prepare (int capacityFrames, int targetFrames, int maxReadFrames, int fallbackFrames = 0)
     {
         capacity = std::max (capacityFrames, 16);
         target = std::clamp (targetFrames, 1, capacity / 2);
+        fallbackTarget = std::clamp (fallbackFrames, target, capacity / 2);
         ring.assign ((size_t) capacity * numChannels, 0.0f);
         scratch.assign ((size_t) (maxReadFrames * 2 + 16) * numChannels, 0.0f);
         writePos.store (0);
@@ -95,6 +96,9 @@ public:
 
         if (needFrames > ready || needFrames * numChannels > (int) scratch.size()) {
             // underrun: emit silence and re-prime to avoid stutter loops
+            // If capture scheduling is irregular, re-prime with the full
+            // safety margin for the remainder of this capture session.
+            target = fallbackTarget;
             underruns.fetch_add (1, std::memory_order_relaxed);
             primed = false;
             std::memset (left, 0, sizeof (float) * (size_t) numFrames);
@@ -141,7 +145,7 @@ private:
     std::vector<float> ring;
     std::vector<float> scratch;
     int capacity = 0;
-    int target = 0;
+    int target = 0, fallbackTarget = 0;
     std::atomic<uint64_t> writePos { 0 };
     std::atomic<uint64_t> readPos { 0 };
     std::atomic<int> underruns { 0 };

@@ -327,6 +327,7 @@ struct SonobusAudioProcessor::RemotePeer {
     float tsBufferFloorMs = 0.0f; // TailSON: the buffer the user chose; auto-decrease never goes below it
     // TailSON auto-reconnect: liveness (SonoBus ping answers) and session state
     std::atomic<double> tsLastHeardMs { 0.0 };
+    std::atomic<bool> tsStreamResponded { false };
     std::atomic<uint32_t> tsResumeCount { 0 };
     std::atomic<bool> tsSessionUp { false };
     std::atomic<bool> tsInvited { false };
@@ -3608,7 +3609,10 @@ int32_t SonobusAudioProcessor::handleSourceEvents(const aoo_event ** events, int
             EndpointState * es = (EndpointState *)e->endpoint;
             
             RemotePeer * peer = findRemotePeer(es, sourceId);
-            if (peer) tsMarkPeerHeard(peer);
+            if (peer) {
+                tsMarkPeerHeard(peer);
+                peer->tsStreamResponded = true;
+            }
             if (peer && !peer->gotNewStylePing) {
                 const ScopedReadLock sl (mCoreLock);        
 
@@ -4176,6 +4180,7 @@ int32_t SonobusAudioProcessor::handleSinkEvents(const aoo_event ** events, int32
             RemotePeer * peer = findRemotePeer(es, sinkId);
             if (peer) {
                 tsMarkPeerHeard(peer);
+                peer->tsStreamResponded = true;
                 const ScopedReadLock sl (mCoreLock);
 
                 double nowtime = Time::getMillisecondCounterHiRes();
@@ -6254,7 +6259,7 @@ SonobusAudioProcessor::RemotePeer * SonobusAudioProcessor::doAddRemotePeerIfNece
         retpeer->echosource->set_dynamic_resampling(0);
 
         
-        retpeer->oursource->set_ping_interval(2000);
+        retpeer->oursource->set_ping_interval(mTsTailnetOnly ? 1000 : 2000);
         retpeer->latencysource->set_ping_interval(2000);
         retpeer->echosource->set_ping_interval(2000);
 
@@ -10235,9 +10240,10 @@ void SonobusAudioProcessor::setAddressAutoReconnect(const String & ipaddr_, bool
 void SonobusAudioProcessor::tsMarkPeerHeard(RemotePeer * peer)
 {
     const double now = Time::getMillisecondCounterHiRes();
-    if (now - peer->tsLastHeardMs.load() > tailsoncale::ReconnectPolicy::silentGapMs)
+    if (now - peer->tsLastHeardMs.exchange(now) > tailsoncale::ReconnectPolicy::silentGapMs) {
+        peer->tsStreamResponded = false;
         ++peer->tsResumeCount;
-    peer->tsLastHeardMs = now;
+    }
 }
 
 void SonobusAudioProcessor::tsMarkSessionUp(RemotePeer * peer)
@@ -10313,6 +10319,7 @@ void SonobusAudioProcessor::tsAutoReconnectTick()
                     s.obs.sessionUpMs = peer->tsSessionUpMs.load();
                     s.obs.reachable = now - peer->tsLastHeardMs.load() < tailsoncale::ReconnectPolicy::silentGapMs;
                     s.obs.resumeCount = peer->tsResumeCount.load();
+                    s.obs.streamResponded = peer->tsStreamResponded.load();
                     break;
                 }
             }
@@ -10908,8 +10915,13 @@ void SonobusAudioProcessor::tsRolesTick()
             const ScopedLock pl (mPresenceLock);
             mTsSendOnlyTo = d.target;
         }
+        // When roles reverse the previous sender drops its peer on Leave.
+        // The matching receiver can still look connected here. Start a fresh
+        // handshake even if it hasn't heard the old uninvite yet.
+        const int previous = findRemotePeerIndexByAddress(d.target);
+        if (previous >= 0 && mTsTailnetOnly) removeRemotePeer(previous);
         setAddressAutoReconnect(d.target, true);
-        if (findRemotePeerIndexByAddress(d.target) < 0) connectRemotePeer(d.target, DEFAULT_UDP_PORT);
+        if (previous < 0 || mTsTailnetOnly) connectRemotePeer(d.target, DEFAULT_UDP_PORT);
     }
     else if (d.kind == tailsoncale::JoinDecision::Kind::Leave) {
         tsLeaveJoinTarget();

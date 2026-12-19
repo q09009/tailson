@@ -94,6 +94,30 @@ public:
             expectEquals (f.getUnderrunCount(), 1);
         }
 
+        beginTest ("Android capture starts with two chunks of headroom and backs off on starvation");
+        {
+            CaptureFifo f;
+            constexpr int chunk = 480;
+            std::vector<float> in (chunk * 2, 0.3f), left (chunk), right (chunk);
+            f.prepare (48000, 3 * chunk, chunk, 5 * chunk);
+            auto read = [&] { return f.read (left.data(), right.data(), chunk); };
+            for (int i = 0; i < 100; ++i)
+            {
+                f.write (in.data(), chunk);
+                expect (read() == (i >= 2));
+            }
+            expectEquals (f.getUnderrunCount(), 0);
+            expect (read());
+            expect (! read());
+            expectEquals (f.getTarget(), 5 * chunk);
+            for (int i = 0; i < 4; ++i)
+            {
+                f.write (in.data(), chunk);
+                expect (read() == (i == 3));
+            }
+            expectEquals (f.getUnderrunCount(), 1);
+        }
+
         beginTest ("writer drops excess instead of corrupting when full");
         {
             CaptureFifo f;
@@ -259,6 +283,22 @@ public:
             expect (q.update (addr, up (0, 0), 0) == A::None);
             for (double t = 100000; t < 110000; t += 100)
                 expect (q.update (addr, up (100000 - 1000, 1), t) == A::None); // came up just before we noticed
+        }
+
+        beginTest ("a resumed audio stream is not disconnected after a network change");
+        {
+            P p (8);
+            p.update (addr, up (0), 0);
+            auto stream = up (0, 1);
+            expect (p.update (addr, stream, 10000) == A::None);
+            stream.streamResponded = true;
+            for (double t = 11000; t <= 17000; t += 1000)
+                expect (p.update (addr, stream, t) == A::None);
+            // A subsequent restart has only generic pings, so it still needs repair.
+            expect (p.update (addr, up (0, 2), 30000) == A::None);
+            expect (p.update (addr, up (0, 2), 33000) == A::Disconnect);
+            expect (p.update (addr, up (33500, 2), 34000) == A::None);
+            expect (p.update (addr, up (33500, 2), 35000) == A::None);
         }
 
         beginTest ("jitter differs between devices");

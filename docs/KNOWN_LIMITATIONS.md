@@ -44,12 +44,12 @@
 ## Auto-reconnect
 * Only the device that pressed **Connect** reconnects (normally the sender). It keeps a device until **Disconnect** (×) or **Revoke**. Devices approved before this version are not remembered until Connect is pressed once more.
 * After approval on the other side the sender completes the connection by itself (re-invites with backoff 2 s → 60 s), no second Connect needed.
-* Outage detection: no answer to the 2 s SonoBus ping for 7 s. A restart of the *other* app that finishes in under 7 s is not noticed; that stream stays silent until that side reconnects (it does if it is the side that pressed Connect).
-* "Network change" is detected only through that silence (no OS network-change notifications). A change that keeps pings flowing needs nothing; one that interrupts them for 7 s triggers a full reconnect.
+* Outage detection requires 7 s without peer responses. A remote restart that finishes sooner may require manual reconnection.
+* After a gap, a stream-specific ping confirms that the existing audio session survived. Generic pings alone can also come from a restarted app, so in that case TailSON still rebuilds the session.
 * If the other device muted or blocked you, the sender keeps retrying once per 60 s (one small UDP packet).
 * A muted send stays muted across automatic reconnection.
 * Off while connected to a SonoBus group server (only direct connections are managed).
-* **Not tested on real devices yet** (sleep/resume, phone app restart, Wi-Fi change, Tailscale down/up); the policy is covered by unit tests only.
+* On 0.7.3, Wi-Fi to LTE and airplane mode recovered on real devices, sometimes with a second interruption. Repeat both scenarios on 0.7.4, plus sleep/resume and app restarts.
 
 ## Device roles (output / Join)
 * **Not tested on real devices yet.** Covered by unit tests (presence/claims/join decision) and a Windows launch test only.
