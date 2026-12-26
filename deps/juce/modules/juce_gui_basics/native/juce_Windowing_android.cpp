@@ -989,6 +989,14 @@ DECLARE_JNI_CLASS_WITH_MIN_SDK (AndroidWindowManagerLayoutParams28, "android/vie
  DECLARE_JNI_CLASS (AndroidPair, "android/util/Pair")
 #undef JNI_CLASS_MEMBERS
 
+#define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
+ STATICMETHOD (getInstance, "getInstance", "()Landroid/view/Choreographer;") \
+ METHOD (removeFrameCallback, "removeFrameCallback", "(Landroid/view/Choreographer$FrameCallback;)V") \
+ METHOD (postFrameCallback, "postFrameCallback", "(Landroid/view/Choreographer$FrameCallback;)V")
+
+ DECLARE_JNI_CLASS (AndroidChoreographer, "android/view/Choreographer")
+#undef JNI_CLASS_MEMBERS
+
 //==============================================================================
 namespace
 {
@@ -1690,10 +1698,24 @@ public:
         Component::unfocusAllComponents();
     }
 
-    static void handleAppPausedCallback (JNIEnv*, [[maybe_unused]] AndroidComponentPeer& t) {}
-
-    static void handleAppResumedCallback (JNIEnv*, AndroidComponentPeer& t)
+    // ComponentPeerView posts itself again on every vsync. Activity lifecycle
+    // callbacks run on the UI thread, including for peers outside the decor view.
+    void setFrameUpdates (JNIEnv* env, bool enabled)
     {
+        LocalRef<jobject> clock (env->CallStaticObjectMethod (AndroidChoreographer, AndroidChoreographer.getInstance));
+        env->CallVoidMethod (clock.get(), AndroidChoreographer.removeFrameCallback, view.get());
+        if (enabled)
+            env->CallVoidMethod (clock.get(), AndroidChoreographer.postFrameCallback, view.get());
+    }
+
+    static void handleAppPausedCallback (JNIEnv* env, AndroidComponentPeer& t)
+    {
+        t.setFrameUpdates (env, false);
+    }
+
+    static void handleAppResumedCallback (JNIEnv* env, AndroidComponentPeer& t)
+    {
+        t.setFrameUpdates (env, true);
         if (t.isKioskModeComponent())
             t.setNavBarsHidden (t.navBarsHidden);
     }

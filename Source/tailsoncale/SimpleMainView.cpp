@@ -348,7 +348,13 @@ void SimpleMainView::paint (juce::Graphics& g)
     // Tailscale status chip
     g.setColour (p.raised);
     g.fillRoundedRectangle (chipBounds.toFloat(), chipBounds.getHeight() * 0.5f);
+   #if JUCE_ANDROID
+    const auto state = LanDiscovery::tunnelState (processor.networkType(), processor.dataPaused(), processor.tunnelReady());
+    auto c = state == LanDiscovery::TunnelState::connected ? p.ok
+           : state == LanDiscovery::TunnelState::offline ? p.off : p.warn;
+   #else
     auto c = status.isRunning() ? p.ok : (status.available ? p.warn : p.off);
+   #endif
     drawDot (g, chipBounds.withWidth (chipBounds.getHeight()).translated (3, 0), c, 8);
 
     if (page == Page::Home)
@@ -767,10 +773,19 @@ void SimpleMainView::updateHeader()
         default:                     s = TRANS ("Network unknown"); break;
     }
     const auto mb = [] (juce::int64 bytes) { return juce::String (bytes / 1000000.0, 1) + " MB"; };
-    if (processor.dataPaused()) s << separator() << TRANS ("Data paused");
-    else if (! processor.tunnelReady()) s << separator() << TRANS ("Waiting for Tailscale");
-    else if (processor.isInputDevice() || processor.isOutputDevice())
-        s << separator() << TRANS ("Session estimate") << " " << mb (processor.sessionData());
+    using State = LanDiscovery::TunnelState;
+    switch (LanDiscovery::tunnelState (processor.networkType(), processor.dataPaused(), processor.tunnelReady()))
+    {
+        case State::offline: break;
+        case State::paused: s << separator() << TRANS ("Data paused"); break;
+        case State::waiting: s << separator() << TRANS ("Waiting for Tailscale"); break;
+        case State::connected:
+            if (processor.isInputDevice() || processor.isOutputDevice())
+                s << separator() << TRANS ("Session estimate") << " " << mb (processor.sessionData());
+            else
+                s << separator() << TRANS ("Tailscale connected");
+            break;
+    }
     totalLabel.setText (TRANS ("Estimated total") + " " + mb (processor.totalData()), juce::dontSendNotification);
    #endif
     if (tsState.getText() != s)

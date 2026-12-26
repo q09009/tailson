@@ -1870,6 +1870,9 @@ void SonobusAudioProcessorEditor::updateTransportState()
 void SonobusAudioProcessorEditor::timerCallback(int timerid)
 {
     if (timerid == PeriodicUpdateTimerId) {
+       #if JUCE_ANDROID
+        if (processor.appBackground() && !processor.isInputDevice() && !processor.isOutputDevice()) return;
+       #endif
         
         bool stateUpdated = updatePeerState();
         

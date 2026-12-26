@@ -94,6 +94,12 @@ public:
     */
     void startTimerHz (int timerFrequencyHz) noexcept;
 
+   #if JUCE_ANDROID
+    /** Batch message-thread timers while the standalone app is suspended and
+        audio is idle. Does not affect audio, sockets or high-resolution timers. */
+    static void setBackgroundTimerCoalescing (bool enabled) noexcept;
+   #endif
+
     /** Stops the timer.
 
         No more timer callbacks will be triggered after this method returns.

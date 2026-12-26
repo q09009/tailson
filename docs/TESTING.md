@@ -2,6 +2,22 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.8.2 Android standby and tunnel status
+
+1. Join a phone and tablet in standby on Wi-Fi. Compare the Android tunnel IP with the Settings label. Disconnect only the test VPN, wait for the waiting state, then reconnect. Check the header, dot and Settings label update without reopening the page. The local address does not imply peer availability.
+2. Leave both on Home, put the screens to sleep and allow the audio streams to close. On a debuggable APK use run-as to sample /proc/<pid>/task/*/schedstat twice, about 18 seconds apart. Sum the first-field deltas for matching thread IDs, divide by elapsed nanoseconds and multiply by 100 for percent of one core. Check that the PID and sleep state stay unchanged. Keep build jobs idle during measurement.
+3. Grant output control to the test tablet. Request playback while the phone sleeps and check that AAudio opens. Return to standby, check for stream closure, then wake the phone. Repeat suspend/resume and check that menus and meters refresh. Restore the previous grants.
+4. Repeat on an unplugged physical device for a longer interval and check process exits, battery use and audio. Emulator CPU samples cannot predict battery life.
+
+Short x86_64 debug samples from the development PC (percent of one core, rounded)
+
+| Device | 0.8.1 baseline | Timer changes | With frame callback fix | Repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Android 16 phone | 3.70 | 2.35 | 0.98 | 1.01 |
+| Android 15 tablet | 5.04 | 2.22 | 1.00 | 0.88 |
+
+The baseline phone and timer-only builds included temporary timer diagnostics. The final build excludes them. The timer thread and UI thread accounted for most CPU time. Check both the Android peer lifecycle callbacks and TimerThread when updating the bundled JUCE sources.
+
 ## 0.8.1 regression checks
 
 1. Join two Android devices in standby. Turn off one screen, check that audio streams close and compare idle CPU over equal intervals. Start its output remotely, confirm the stream opens before success, then stop it and check that audio closes again.
