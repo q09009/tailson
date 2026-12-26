@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.2] — Android standby and Tailscale status
+
+* Android batches timer callbacks while idle in the background and pauses screen refresh requests while the app is suspended. Remote output controls remain available in standby.
+* The Android home screen and Settings now show the local Tailscale tunnel state. Settings displays the bound IP address when connected and clears it when the tunnel goes away. This fixes the misleading missing CLI error.
+
 ## [0.7.6] — Audio latency diagnostics (2026-12-19)
 
 * Long headphone names wrap separately on the home screen and device rows.
