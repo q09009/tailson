@@ -1,0 +1,176 @@
+name: Release
+
+# Push a tag like v0.8.1 to build Windows, Linux and Android and publish a GitHub Release.
+# Run manually (workflow_dispatch), or open a PR that changes this file, to build everything
+# and only keep the files as workflow artifacts.
+#
+# Android signing (optional, repository secrets):
+#   ANDROID_KEYSTORE_BASE64   base64 of the .jks keystore
+#   ANDROID_KEYSTORE_PASSWORD keystore password
+#   ANDROID_KEY_ALIAS         key alias
+#   ANDROID_KEY_PASSWORD      key password
+# Without them a debug-signed APK is published instead (installable, but signed with a
+# throwaway CI key, so it cannot update an app signed with another key).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Read version and check it matches the tag
+        run: |
+          version=$(sed -n 's/^project(SonoBus VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          android=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' mobile/Builds/Android/app/src/main/AndroidManifest.xml)
+          echo "CMake version: $version, Android versionName: $android"
+          if [ -z "$version" ] || [ "$version" != "$android" ]; then
+            echo "::error::CMake ($version) and Android ($android) versions differ"; exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match version v$version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -G "Visual Studio 17 2022" -A x64 -B build
+      - name: Build app and tests
+        run: cmake --build build --config Release --target SonoBus_Standalone TailSONTests --parallel
+      - name: Unit tests
+        run: .\build\TailSONTests_artefacts\Release\TailSONTests.exe
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ needs.version.outputs.version }}"
+          $dir = "TailSON-$v-windows-x64"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item build\SonoBus_artefacts\Release\Standalone\TailSON.exe $dir
+          Copy-Item LICENSE, LICENSE_EXCEPTION, README.md, THIRD_PARTY_NOTICES.md $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: TailSON-*-windows-x64.zip
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            libasound2-dev libjack-jackd2-dev libopus-dev \
+            libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev \
+            libfreetype-dev libcurl4-openssl-dev
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build app and tests
+        run: cmake --build build --config Release --target SonoBus_Standalone TailSONTests -j "$(nproc)"
+      - name: Unit tests
+        run: ./build/TailSONTests_artefacts/Release/TailSONTests
+      - name: Package
+        run: |
+          dir="TailSON-${{ needs.version.outputs.version }}-linux-x86_64"
+          mkdir -p "$dir"
+          cp build/SonoBus_artefacts/Release/Standalone/tailson "$dir/"
+          strip "$dir/tailson"
+          cp LICENSE LICENSE_EXCEPTION README.md THIRD_PARTY_NOTICES.md "$dir/"
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: TailSON-*-linux-x86_64.tar.gz
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    defaults:
+      run:
+        working-directory: mobile/Builds/Android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" "platforms;android-35"
+      - name: Copy launcher icons
+        run: bash fixup.sh
+      - name: Build signed release APK
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ./gradlew assembleRelease --no-daemon \
+            -Ptailsoncale_keystore="$RUNNER_TEMP/release.jks" \
+            -Ptailsoncale_keystore_password="$KEYSTORE_PASSWORD" \
+            -Ptailsoncale_key="$KEY_ALIAS" \
+            -Ptailsoncale_key_password="$KEY_PASSWORD"
+          rm -f "$RUNNER_TEMP/release.jks"
+          cp app/build/outputs/apk/release_/release/*.apk "$GITHUB_WORKSPACE/TailSON-${{ needs.version.outputs.version }}-android.apk"
+      - name: Build debug-signed APK (no signing secrets configured)
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::warning::ANDROID_KEYSTORE_BASE64 not set - publishing a debug-signed APK"
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug_/debug/*.apk "$GITHUB_WORKSPACE/TailSON-${{ needs.version.outputs.version }}-android-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: TailSON-*-android*.apk
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, windows, linux, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          awk -v v="$v" '
+            /^## \[/ { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "TailSON $v" > notes.md
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: TailSON ${{ needs.version.outputs.version }}
+          body_path: notes.md
+          files: dist/*
