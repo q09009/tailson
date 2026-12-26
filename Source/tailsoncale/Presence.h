@@ -24,6 +24,56 @@ struct OutputClaim
     bool operator== (const OutputClaim& o) const { return timeMs == o.timeMs && id == o.id; }
 };
 
+// Role changes are conditional on a recent snapshot issued by the target.
+// A session changes on Leave/restart. A revision changes on local or remote
+// edits. The echoed timestamp uses only the target's monotonic clock.
+enum class ControlAction { none, input, output, idle, volume, mute, stop };
+enum class ControlResult { none, applied, denied, stale, pending, unavailable };
+
+struct ControlRequest
+{
+    juce::String id, session;
+    juce::int64 stamp = 0;
+    int revision = 0;
+    ControlAction action = ControlAction::none;
+    int value = 0;
+};
+
+struct ControlPolicy
+{
+    static constexpr int input = 1, output = 2;
+    static constexpr int validityMs = 15000;
+
+    static ControlResult check (const ControlRequest& request, const juce::String& session,
+                                int revision, juce::int64 now, int grants, bool sending,
+                                bool playing, bool unmetered)
+    {
+        if (session.isEmpty() || request.id.isEmpty() || request.session != session
+            || request.revision != revision || request.stamp <= 0 || request.stamp > now
+            || now - request.stamp > validityMs) return ControlResult::stale;
+        const auto action = request.action;
+        const bool enable = action == ControlAction::input || action == ControlAction::output;
+        if (enable && !unmetered) return ControlResult::denied;
+        int need = 0;
+        switch (action)
+        {
+            case ControlAction::input:  need = input | (playing ? output : 0); break;
+            case ControlAction::output: need = output | (sending ? input : 0); break;
+            case ControlAction::stop:
+                if (!sending) return ControlResult::stale;
+                need = input; break;
+            case ControlAction::idle: need = playing ? output : input; break;
+            case ControlAction::volume:
+            case ControlAction::mute:
+                if (!playing || request.value < 0 || request.value > (action == ControlAction::mute ? 1 : 200))
+                    return ControlResult::stale;
+                need = output; break;
+            default: return ControlResult::denied;
+        }
+        return (grants & need) == need ? ControlResult::applied : ControlResult::denied;
+    }
+};
+
 struct PresenceInfo
 {
     juce::String name;
@@ -31,7 +81,14 @@ struct PresenceInfo
     bool isOutput = false;
     OutputClaim claim;          // this device's claim, valid while isOutput
     OutputClaim newestClaim;    // newest claim this device knows of (its own or someone else's)
-    bool joined = false;
+    bool joined = false; // legacy wire flag means sending, never standby
+    juce::String session, target, ack;
+    juce::int64 stamp = 0;
+    int revision = 0, grants = 0, volume = 100;
+    bool muted = false, pending = false, remoteAvailable = false;
+    ControlRequest request;
+    ControlResult result = ControlResult::none;
+    bool participating() const { return session.isNotEmpty(); }
     bool canSend = false;       // this platform can capture and send its audio
     bool headphones = false;    // headphones / earbuds are connected to it
     juce::String headphonesName;

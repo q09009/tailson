@@ -608,6 +608,55 @@ public:
     void runTest() override
     {
         const juce::String phone ("100.65.1.2"), tablet ("100.65.1.3");
+        beginTest ("Membership stays private and does not start audio");
+        {
+            PresenceInfo p, q;
+            p.deviceId = 23456789123456789LL;
+            p.session = "member";
+            p.revision = 3;
+            p.grants = 2;
+            p.stamp = 1234;
+            p.remoteAvailable = true;
+            p.request = {"new", "receiver", 1245, 7, ControlAction::output, 0};
+            p.ack = "last";
+            p.result = ControlResult::pending;
+            expect (PresenceInfo::fromJson (p.toJson(), q));
+            expect (q.participating() && !q.joined && !q.isOutput && q.deviceId == p.deviceId);
+            expect (q.remoteAvailable && q.revision == 3 && q.grants == 2 && q.stamp == 1234);
+            expect (q.request.session == "receiver" && q.request.action == ControlAction::output);
+            expect (q.ack == "last" && q.result == ControlResult::pending);
+            expect (PresenceInfo::fromJson (p.discoveryJson(), q));
+            expect (!q.participating() && q.request.id.isEmpty() && q.ack.isEmpty() && !q.grants);
+        }
+        beginTest ("Role commands require fresh consent, matching session and independent grants");
+        {
+            using A = ControlAction;
+            using R = ControlResult;
+            ControlRequest r {"id", "current", 100, 3, A::input, 0};
+            auto test = [&] (int grants, bool playing = false, bool sending = false, bool wifi = true) {
+                return ControlPolicy::check (r, "current", 3, 200, grants, sending, playing, wifi);
+            };
+            expect (test (0) == R::denied && test (2) == R::denied);
+            expect (test (1) == R::applied && test (1, true) == R::denied);
+            expect (test (3, true) == R::applied && test (3, false, false, false) == R::denied);
+            expect (ControlPolicy::check (r, "current", 4, 200, 3, false, false, true) == R::stale);
+            expect (ControlPolicy::check (r, "new", 3, 200, 3, false, false, true) == R::stale);
+            expect (ControlPolicy::check (r, "current", 3, 16000, 3, false, false, true) == R::stale);
+            r.action = A::output;
+            expect (test (2) == R::applied && test (2, false, true) == R::denied);
+            expect (test (3, false, false, false) == R::denied);
+            r.action = A::idle;
+            expect (test (1, false, true, false) == R::applied && test (1, true) == R::denied);
+            r.action = A::volume;
+            r.value = 201;
+            expect (test (2, true) == R::stale);
+            r.value = 90;
+            expect (test (2, true) == R::applied && test (1, true) == R::denied);
+            r.action = A::mute;
+            expect (test (2, true) == R::stale);
+            r.value = 1;
+            expect (test (2, true) == R::applied);
+        }
         beginTest ("Mute and output readiness survive outages independently of per-device settings");
         for (bool output : {false, true})
             for (bool master : {false, true})

@@ -41,6 +41,32 @@ juce::String PresenceInfo::toJson() const
         if (headphonesName.isNotEmpty()) o->setProperty ("hpn", headphonesName.substring (0, 64));
     }
     o->setProperty ("auto", autoOutput);
+    if (participating())
+    {
+        o->setProperty ("session", session);
+        o->setProperty ("rev", revision);
+        o->setProperty ("stamp", stamp);
+        o->setProperty ("grants", grants);
+        o->setProperty ("ready", remoteAvailable);
+        if (pending) o->setProperty ("pending", true);
+        if (joined) o->setProperty ("target", target);
+        if (isOutput) {
+            o->setProperty ("vol", volume);
+            o->setProperty ("mute", muted);
+        }
+        if (request.id.isNotEmpty()) {
+            o->setProperty ("rid", request.id);
+            o->setProperty ("dest", request.session);
+            o->setProperty ("base", request.revision);
+            o->setProperty ("at", request.stamp);
+            o->setProperty ("action", (int) request.action);
+            o->setProperty ("value", request.value);
+        }
+        if (ack.isNotEmpty()) {
+            o->setProperty ("ack", ack);
+            o->setProperty ("result", (int) result);
+        }
+    }
     if (! peers.isEmpty())
     {
         juce::Array<juce::var> a;
@@ -72,6 +98,27 @@ bool PresenceInfo::fromJson (const juce::String& json, PresenceInfo& out)
     p.headphones = (bool) v.getProperty ("hp", false);
     if (p.headphones) p.headphonesName = v.getProperty ("hpn", {}).toString().substring (0, 64);
     p.autoOutput = (bool) v.getProperty ("auto", false);
+    p.session = v.getProperty ("session", {}).toString().substring (0, 40);
+    if (p.participating() && p.deviceId > 0)
+    {
+        p.revision = (int) v.getProperty ("rev", 0);
+        p.stamp = (juce::int64) v.getProperty ("stamp", 0);
+        p.grants = (int) v.getProperty ("grants", 0) & 3;
+        p.remoteAvailable = (bool) v.getProperty ("ready", false);
+        p.pending = (bool) v.getProperty ("pending", false);
+        p.target = v.getProperty ("target", {}).toString().substring (0, 45);
+        p.volume = juce::jlimit (0, 200, (int) v.getProperty ("vol", 100));
+        p.muted = (bool) v.getProperty ("mute", false);
+        p.request.id = v.getProperty ("rid", {}).toString().substring (0, 40);
+        p.request.session = v.getProperty ("dest", {}).toString().substring (0, 40);
+        p.request.revision = (int) v.getProperty ("base", 0);
+        p.request.stamp = (juce::int64) v.getProperty ("at", 0);
+        p.request.action = (ControlAction)(int) v.getProperty ("action", 0);
+        p.request.value = (int) v.getProperty ("value", -1);
+        p.ack = v.getProperty ("ack", {}).toString().substring (0, 40);
+        p.result = (ControlResult)(int) v.getProperty ("result", 0);
+    }
+    else p.session.clear();
     const auto peersValue = v.getProperty ("peers", {});
     if (auto* a = peersValue.getArray())
         for (const auto& e : *a)

@@ -114,6 +114,9 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     warning.setSelectedId (processor.warningMB() + 1, juce::dontSendNotification);
     warning.onChange = [this] { processor.setWarningMB (warning.getSelectedId() - 1); };
     resetUsage.onClick = [this] { processor.resetDataTotal(); updateHeader(); };
+    mobile.setToggleState (processor.mobileStandby(), juce::dontSendNotification);
+    mobile.onClick = [this] { processor.setMobileStandby (mobile.getToggleState()); };
+    addChildComponent (mobile);
     addChildComponent (protect);
     addChildComponent (dataLabel);
     addChildComponent (warning);
@@ -126,15 +129,13 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     addAndMakeVisible (deviceTitle);
     addAndMakeVisible (deviceName);
 
-    outputToggle.setTooltip (TRANS ("Audio from devices that join is played here. Only one device on the tailnet is the output; "
-                                    "turning this on makes the previous output step down."));
-    outputToggle.onClick = [this] {
-        processor.setOutputDeviceByUser (outputToggle.getToggleState());
-        refreshAll();
-    };
-    addAndMakeVisible (outputToggle);
+    outputToggle.onClick = [this] { processor.setOutputDeviceByUser (true); refreshAll(); };
+    inputButton.onClick = [this] { processor.setInputDevice (true); refreshAll(); };
+    idleButton.onClick = [this] { processor.standby(); refreshAll(); };
+    stopAllButton.onClick = [this] { processor.stopAll(); refreshAll(); };
+    for (auto* button : {&inputButton, &idleButton, &outputToggle, &stopAllButton})
+        addAndMakeVisible (button);
 
-    joinButton.setTooltip (TRANS ("Send this device's audio to the output device"));
     joinButton.onClick = [this] {
         declinedOutputs.clear();
         processor.setJoined (! processor.isJoined());
@@ -205,14 +206,20 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     approval.text.setJustificationType (juce::Justification::centred);
     approval.hint.setJustificationType (juce::Justification::centred);
     approval.allow.onClick = [this] {
-        if (approvingOutput) processor.approveOutput (approvalAddress);
+        if (approvingCapture) {
+            if (processor.captureRequest() == approvalAddress && captureToken == processor.captureRequestId()) processor.answerCapture (true);
+        }
+        else if (approvingOutput) processor.approveOutput (approvalAddress);
         else if (processor.getPendingApprovalAddresses().contains (approvalAddress))
             processor.approveJoinRequest (approvalAddress);
         approvalAddress.clear();
         updateApproval();
     };
     approval.deny.onClick = [this] {
-        if (approvingOutput)
+        if (approvingCapture) {
+            if (processor.captureRequest() == approvalAddress && captureToken == processor.captureRequestId()) processor.answerCapture (false);
+        }
+        else if (approvingOutput)
             declinedOutputs.insert (approvalAddress);
         else if (approvalAddress.isNotEmpty())
         {
@@ -283,6 +290,10 @@ void SimpleMainView::applyColours()
 
     settingsButton.setColour (juce::TextButton::buttonColourId, page == Page::Home ? p.raised : p.accent);
     settingsButton.setColour (juce::TextButton::textColourOffId, page == Page::Home ? p.text : p.onAccent);
+    for (auto* b : { &inputButton, &idleButton, &outputToggle }) {
+        b->setColour (juce::TextButton::buttonOnColourId, p.accent);
+        b->setColour (juce::TextButton::textColourOnId, p.onAccent);
+    }
     joinButton.setColour (juce::TextButton::buttonColourId, p.accent);
     joinButton.setColour (juce::TextButton::textColourOffId, p.onAccent);
     joinButton.setColour (juce::TextButton::buttonOnColourId, p.danger);
@@ -337,7 +348,7 @@ void SimpleMainView::paint (juce::Graphics& g)
     {
         drawCard (g, deviceCardBounds, p);
         const bool output = processor.isOutputDevice();
-        const bool joined = processor.isJoined();
+        const bool joined = processor.isInputDevice();
         drawAvatar (g, avatarBounds, processor.getDeviceName(), output || joined ? p.accent : p.raised,
                     output || joined ? p.onAccent : p.text, juce::Colours::transparentBlack, p.card);
     }
@@ -389,6 +400,7 @@ void SimpleMainView::resized()
         themeBox.setBounds (themeRow.removeFromLeft (juce::jmin (220, themeRow.getWidth())));
         skipSilence.setBounds (r.removeFromTop (34));
        #if JUCE_ANDROID
+        mobile.setBounds (r.removeFromTop (34));
         protect.setBounds (r.removeFromTop (34));
        #endif
         r.removeFromTop (6);
@@ -403,23 +415,28 @@ void SimpleMainView::resized()
 
     const bool output = processor.isOutputDevice();
     const int statusH = juce::jlimit (22, 68, wrappedHeight (roleStatus, r.getWidth() - 32));
-    const int cardH = output ? 16 + 44 + 10 + 28 + 8 + statusH + 10 + 32 + 8 + 32 + 16
-                             : 16 + 44 + 10 + 28 + 12 + 48 + 8 + statusH + (qualityLabel.getText().isNotEmpty() ? 20 : 0) + 14;
-    const int headsetExtra = juce::jmax (0, wrappedHeight (deviceTitle, r.getWidth() - 88) - 20);
+    const int cardH = 132 + statusH + (output ? 82 : 0) + (qualityLabel.getText().isNotEmpty() ? 20 : 0);
+    const int headsetExtra = juce::jmax (0, wrappedHeight (deviceTitle, juce::jmax (88, r.getWidth() - 174)) - 20);
     deviceCardBounds = r.removeFromTop (cardH + headsetExtra);
     {
         auto c = deviceCardBounds.reduced (16, 16);
         auto head = c.removeFromTop (44 + headsetExtra);
         avatarBounds = head.removeFromLeft (44).withHeight (44);
         head.removeFromLeft (12);
+        joinButton.setBounds (head.removeFromRight (84).withHeight (38));
         deviceName.setBounds (head.removeFromTop (24));
         deviceTitle.setBounds (head);
         c.removeFromTop (10);
-        outputToggle.setBounds (c.removeFromTop (28));
+        auto roles = c.removeFromTop (36);
+        const int width = roles.getWidth() / 3;
+        inputButton.setBounds (roles.removeFromLeft (width).reduced (2, 0));
+        idleButton.setBounds (roles.removeFromLeft (width).reduced (2, 0));
+        outputToggle.setBounds (roles.reduced (2, 0));
+        c.removeFromTop (8);
+        roleStatus.setBounds (c.removeFromTop (statusH));
+        if (qualityLabel.getText().isNotEmpty()) qualityLabel.setBounds (c.removeFromTop (20));
         if (output)
         {
-            c.removeFromTop (8);
-            roleStatus.setBounds (c.removeFromTop (statusH));
             c.removeFromTop (10);
             auto vol = c.removeFromTop (32);
             masterMute.setBounds (vol.removeFromRight (80));
@@ -431,18 +448,11 @@ void SimpleMainView::resized()
             bufferLabel.setBounds (buf.removeFromLeft (64));
             bufferBox.setBounds (buf.removeFromLeft (juce::jmin (240, buf.getWidth())));
         }
-        else
-        {
-            c.removeFromTop (12);
-            joinButton.setBounds (c.removeFromTop (48));
-            c.removeFromTop (8);
-            roleStatus.setBounds (c.removeFromTop (statusH));
-            qualityLabel.setBounds (c.removeFromTop (20));
-        }
     }
-    r.removeFromTop (18);
-
-    devicesHeader.setBounds (r.removeFromTop (22));
+    r.removeFromTop (10);
+    auto caption = r.removeFromTop (34);
+    stopAllButton.setBounds (caption.removeFromRight (104));
+    devicesHeader.setBounds (caption);
     r.removeFromTop (6);
     deviceViewport.setBounds (r);
     emptyLabel.setBounds (r.withHeight (juce::jmin (r.getHeight(), 80)));
@@ -452,7 +462,7 @@ void SimpleMainView::resized()
     for (auto* row : deviceRows)
     {
         row->extraHeight = wrappedHeight (row->headphones, w - 24);
-        const int h = (row->hasControls ? 104 : 64) + row->extraHeight;
+        const int h = (row->hasControls ? 104 : 64) + (row->participant ? 44 : 0) + row->extraHeight;
         row->setBounds (0, y, w, h);
         y += h + 8;
     }
@@ -465,7 +475,7 @@ void SimpleMainView::showPage (Page p)
     const bool home = (p == Page::Home);
     settingsButton.setButtonText (home ? TRANS ("Settings") : TRANS ("Done"));
 
-    for (auto* c : std::initializer_list<Component*> { &deviceTitle, &deviceName, &outputToggle, &joinButton, &roleStatus,
+    for (auto* c : std::initializer_list<Component*> { &deviceTitle, &deviceName, &outputToggle, &inputButton, &idleButton, &stopAllButton, &joinButton, &roleStatus,
                                                          &qualityLabel, &masterLabel, &masterSlider, &masterMute, &bufferLabel,
                                                          &bufferBox, &devicesHeader, &emptyLabel, &deviceViewport })
         c->setVisible (home);
@@ -476,6 +486,7 @@ void SimpleMainView::showPage (Page p)
     statsViewport.setVisible (p == Page::Stats);
     skipSilence.setVisible (settings);
    #if JUCE_ANDROID
+    mobile.setVisible (settings);
     protect.setVisible (settings);
     warning.setVisible (p == Page::Stats);
     dataLabel.setVisible (p == Page::Stats);
@@ -748,7 +759,7 @@ void SimpleMainView::updateHeader()
     const auto mb = [] (juce::int64 bytes) { return juce::String (bytes / 1000000.0, 1) + " MB"; };
     if (processor.dataPaused()) s << separator() << TRANS ("Data paused");
     else if (! processor.tunnelReady()) s << separator() << TRANS ("Waiting for Tailscale");
-    else if (processor.isJoined() || processor.isOutputDevice())
+    else if (processor.isInputDevice() || processor.isOutputDevice())
         s << separator() << TRANS ("Session estimate") << " " << mb (processor.sessionData());
     totalLabel.setText (TRANS ("Estimated total") + " " + mb (processor.totalData()), juce::dontSendNotification);
    #endif
@@ -800,15 +811,23 @@ void SimpleMainView::updateThisDevice()
     deviceName.setText (processor.getDeviceName(), juce::dontSendNotification);
 
     const bool output = processor.isOutputDevice();
-    const bool joined = processor.isJoined();
-    const bool layoutChanged = outputToggle.getToggleState() != output || joinButton.isVisible() == output
-                               || joinButton.getToggleState() != joined;
+    const bool joined = processor.isInputDevice();
+    const bool member = processor.isJoined();
+    const bool layoutChanged = outputToggle.getToggleState() != output || joinButton.getToggleState() != member;
+    joinButton.setButtonText (member ? TRANS ("Leave") : TRANS ("Join"));
+    joinButton.setToggleState (member, juce::dontSendNotification);
+    inputButton.setToggleState (joined, juce::dontSendNotification);
+    idleButton.setToggleState (member && !output && !joined, juce::dontSendNotification);
+    inputButton.setEnabled (member && !joined && SystemAudioCapture::isSupported());
+    outputToggle.setEnabled (member && !output);
+    idleButton.setEnabled (member);
+    stopAllButton.setEnabled (member);
     outputToggle.setToggleState (output, juce::dontSendNotification);
 
     const bool home = page == Page::Home;
     for (auto* c : std::initializer_list<Component*> { &masterLabel, &masterSlider, &masterMute, &bufferLabel, &bufferBox })
         c->setVisible (home && output);
-    joinButton.setVisible (home && ! output);
+    joinButton.setVisible (home);
     qualityLabel.setVisible (home && ! output);
 
     juce::String s, q;
@@ -828,18 +847,11 @@ void SimpleMainView::updateThisDevice()
     }
     else
     {
-        const bool canSend = SystemAudioCapture::isSupported();
-        joinButton.setEnabled (canSend);
-        joinButton.setButtonText (joined ? TRANS ("Leave") : TRANS ("Join"));
-        joinButton.setToggleState (joined, juce::dontSendNotification);
-
-        if (! canSend)
-            s = TRANS ("Sending audio from this platform is not supported yet - you can use it as the output.");
-        else if (! joined)
+        if (! joined)
         {
-            auto out = processor.getCurrentOutputAddress();
-            s = out.isEmpty() ? TRANS ("No output device found yet - turn on output on the device you listen on")
-                              : TRANS ("Press Join to play this device's audio on {name}").replace ("{name}", nameForAddress (out));
+            s = !member ? TRANS ("Join to choose a role")
+                : processor.dataPaused() ? TRANS ("Standby paused on mobile data")
+                : TRANS ("Standby - no audio shared");
             const auto& cap = processor.getSystemAudioCapture();
             if (cap.hasFailed() && cap.getLastError().isNotEmpty())
                 s << "\n" << cap.getLastError();
@@ -878,6 +890,7 @@ void SimpleMainView::updateThisDevice()
     }
     if (processor.dataPaused()) s = TRANS ("Data paused. Join or select output to connect.");
     else if (! processor.tunnelReady()) s = TRANS ("Waiting for Tailscale");
+    if (processor.controlStatus().isNotEmpty()) s = processor.controlStatus();
     const bool linesChanged = roleStatus.getText() != s;
     roleStatus.setText (s, juce::dontSendNotification);
     const bool qualityChanged = linesChanged || qualityLabel.getText().isEmpty() != q.isEmpty();
@@ -985,7 +998,12 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
         else if (running && pit->second.info.joined)
         {
             it.order = 1;
-            parts.add (TRANS ("Joined"));
+            parts.add (TRANS ("Input"));
+            if (pit->second.info.target.isNotEmpty()) {
+                const auto target = pit->second.info.target;
+                parts.add (juce::String::fromUTF8 ("\xe2\x86\x92 ") + (selfIps.contains (target)
+                           ? processor.getDeviceName() : nameForAddress (target)));
+            }
             if (iAmOutput && connected)
             {
                 const bool muted = ! processor.getRemotePeerRecvAllow (idx);
@@ -999,7 +1017,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
         else if (running)
         {
             it.order = 2; it.dot = pal().warn.withAlpha (0.6f);
-            parts.add (TRANS ("TailSON open"));
+            parts.add (pit->second.info.participating() ? TRANS ("Standby") : TRANS ("TailSON open"));
         }
         else if (connected)
         {
@@ -1027,6 +1045,24 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
             parts.add (TRANS ("Not seen"));
         }
 
+
+        if (running) {
+            const auto& p = pit->second.info;
+            it.participant = processor.isJoined() && processor.isAddressApproved (ip) && p.participating();
+            if (it.participant) {
+                it.grants = p.grants;
+                it.canSend = p.canSend;
+                if (p.pending) parts.add (TRANS ("Waiting for capture approval"));
+                else if (!p.remoteAvailable) parts.add (TRANS ("Remote start disabled"));
+                else it.grants |= 4;
+                if (p.isOutput) it.grants |= 8;
+                if (p.joined || p.pending) it.grants |= 16;
+                it.mix = !iAmOutput && p.isOutput && (p.grants & 2);
+                it.volume = p.volume;
+                it.muted = p.muted;
+                if (!(p.grants & 3)) parts.add (TRANS ("View only"));
+            } else if (!processor.isAddressApproved (ip)) parts.add (ip);
+        }
         if (running && pit->second.info.headphones)
             it.headphones = pit->second.info.headphonesName.isNotEmpty()
                 ? pit->second.info.headphonesName : TRANS ("Headphones");
@@ -1056,7 +1092,7 @@ void SimpleMainView::updateDevices()
 
     juce::StringArray keys;
     for (auto& it : items)
-        keys.add (it.address + "|" + it.headphones + "|" + juce::String (it.peerIndex) + "|" + ((iAmOutput && it.peerIndex >= 0) ? "c" : ""));
+        keys.add (it.address + "|" + juce::String (it.grants) + (it.canSend ? "s" : "") + (it.participant ? "p" : "") + (it.mix ? "m" : "") + "|" + it.headphones + "|" + juce::String (it.peerIndex) + "|" + ((iAmOutput && it.peerIndex >= 0) ? "c" : ""));
 
     if (keys != rowKeys)
     {
@@ -1072,9 +1108,65 @@ void SimpleMainView::updateDevices()
             row->headphones.setText (it.headphones, juce::dontSendNotification);
             row->addAndMakeVisible (row->headphones);
             row->palette = &laf.palette();
-            row->hasControls = iAmOutput && it.peerIndex >= 0;
+            row->participant = it.participant;
+            row->hasControls = it.mix || (iAmOutput && it.peerIndex >= 0);
+            const auto ip = it.address;
+            row->addAndMakeVisible (row->access);
+            row->access.setTooltip (TRANS ("Permissions"));
+            row->access.onClick = [safe, ip, row] {
+                if (!safe) return;
+                auto& engine = safe->processor;
+                const int mask = engine.controlGrant (ip);
+                juce::PopupMenu menu;
+                menu.addSectionHeader (ip);
+                if (!engine.isAddressApproved (ip))
+                    menu.addItem (1, TRANS ("Approve audio from this device"), !engine.isAddressBlocked (ip));
+                else {
+                    menu.addItem (5, TRANS ("Trust as audio destination"), row->participant || engine.trustsOutput (ip), engine.trustsOutput (ip));
+                    menu.addItem (2, TRANS ("Allow control of my input"), row->participant, (mask & 1) != 0);
+                    menu.addItem (3, TRANS ("Allow control of my output"), row->participant, (mask & 2) != 0);
+                    menu.addItem (4, TRANS ("Revoke remote control"));
+                    if (!row->participant) menu.addSectionHeader (TRANS ("Join and approve on both devices"));
+                }
+                menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&row->access),
+                    [safe, ip, mask] (int id) {
+                        if (!safe || !id) return;
+                        auto& device = safe->processor;
+                        if (id == 1) device.addApprovedAddress (ip);
+                        else if (id == 5) device.trustOutput (ip, !device.trustsOutput (ip));
+                        else if (id == 4) device.setControlGrant (ip, 0);
+                        else if (device.controlGrant (ip) == mask)
+                            device.setControlGrant (ip, mask ^ (id == 2 ? 1 : 2));
+                    });
+            };
+            if (it.participant) {
+                for (auto* b : {&row->input, &row->idle, &row->output}) row->addAndMakeVisible (b);
+                const bool sending = (it.grants & 16) != 0, playing = (it.grants & 8) != 0;
+                const bool start = (it.grants & 4) != 0;
+                row->input.setEnabled (it.canSend && start && !sending && (it.grants & 1) && (!playing || (it.grants & 2)));
+                row->output.setEnabled (start && !playing && (it.grants & 2) && (!sending || (it.grants & 1)));
+                row->idle.setEnabled ((sending && (it.grants & 1)) || (playing && (it.grants & 2)));
+                row->input.onClick = [safe, ip] { if (safe) safe->processor.control (ip, ControlAction::input); };
+                row->idle.onClick = [safe, ip] { if (safe) safe->processor.control (ip, ControlAction::idle); };
+                row->output.onClick = [safe, ip] { if (safe) safe->processor.control (ip, ControlAction::output); };
+            }
             const int i = it.peerIndex;
-            if (row->hasControls)
+            if (it.mix) {
+                styleSlider (row->volume);
+                row->volume.setTooltip (TRANS ("Remote playback volume"));
+                auto send = [safe, ip, row] {
+                    if (safe) safe->processor.control (ip, ControlAction::volume, juce::roundToInt (100 * row->volume.getValue()));
+                };
+                row->volume.onDragEnd = send;
+                row->volume.onValueChange = [row, send] { if (!row->volume.isMouseButtonDown()) send(); };
+                row->mute.onClick = [safe, ip, row] {
+                    if (safe) safe->processor.control (ip, ControlAction::mute, !row->mute.getToggleState());
+                };
+                row->mute.setColour (juce::TextButton::buttonOnColourId, pal().danger);
+                row->addAndMakeVisible (row->volume);
+                row->addAndMakeVisible (row->mute);
+            }
+            else if (row->hasControls)
             {
                 styleSlider (row->volume);
                 row->volume.setTooltip (TRANS ("Volume of this device"));
@@ -1119,7 +1211,11 @@ void SimpleMainView::updateDevices()
         row->name.setText (it.name, juce::dontSendNotification);
         row->detail.setText (it.status, juce::dontSendNotification);
         if (row->dot != it.dot || row->getName() != it.name) { row->dot = it.dot; row->setName (it.name); row->repaint(); }
-        if (row->hasControls)
+        if (it.mix) {
+            if (!row->volume.isMouseButtonDown()) row->volume.setValue (it.volume / 100.0, juce::dontSendNotification);
+            row->mute.setToggleState (it.muted, juce::dontSendNotification);
+        }
+        else if (row->hasControls)
         {
             if (! row->volume.isMouseButtonDown())
                 row->volume.setValue (processor.getRemotePeerLevelGain (it.peerIndex), juce::dontSendNotification);
@@ -1136,6 +1232,19 @@ void SimpleMainView::updateDevices()
 
 void SimpleMainView::updateApproval()
 {
+    const auto request = processor.captureRequest();
+    if (request.isNotEmpty()) {
+        approvingCapture = true;
+        approvalAddress = request;
+        captureToken = processor.captureRequestId();
+        approval.text.setText (TRANS ("Share system audio?"), juce::dontSendNotification);
+        approval.hint.setText (TRANS ("Requested by ") + nameForAddress (request) + " (" + request + ")", juce::dontSendNotification);
+        approval.setVisible (true);
+        approval.toFront (false);
+        return;
+    }
+    if (approvingCapture) approvalAddress.clear();
+    approvingCapture = false;
     const auto candidate = processor.outputAwaitingConsent();
     const auto pending = processor.getPendingApprovalAddresses();
     if (approvingOutput ? candidate != approvalAddress : !pending.contains (approvalAddress))
@@ -1180,10 +1289,18 @@ void SimpleMainView::DeviceRow::resized()
     auto r = getLocalBounds().reduced (12, 0);
     auto top = r.removeFromTop (64).reduced (0, 12);
     top.removeFromLeft (38 + 12);
+    access.setBounds (top.removeFromRight (40).reduced (2));
     if (hasControls) mute.setBounds (top.removeFromRight (80).withSizeKeepingCentre (80, 30));
     name.setBounds (top.removeFromTop (22));
     detail.setBounds (top);
     headphones.setBounds (r.removeFromTop (extraHeight));
+    if (participant) {
+        auto roles = r.removeFromTop (44).reduced (0, 5);
+        const int width = roles.getWidth() / 3;
+        input.setBounds (roles.removeFromLeft (width).reduced (2, 0));
+        idle.setBounds (roles.removeFromLeft (width).reduced (2, 0));
+        output.setBounds (roles.reduced (2, 0));
+    }
     if (hasControls)
         volume.setBounds (r.removeFromTop (28).withTrimmedLeft (38 + 4));
 }
