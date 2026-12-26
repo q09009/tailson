@@ -497,6 +497,14 @@ public:
     void runTest() override
     {
         using tailsoncale::LanDiscovery;
+        beginTest ("mobile tunnel status prioritises connectivity and data policy over a cached binding");
+        using State = LanDiscovery::TunnelState;
+        expect (LanDiscovery::tunnelState (LanDiscovery::offline, true, true) == State::offline);
+        expect (LanDiscovery::tunnelState (LanDiscovery::cellular, true, true) == State::paused);
+        expect (LanDiscovery::tunnelState (LanDiscovery::wifi, false, false) == State::waiting);
+        expect (LanDiscovery::tunnelState (LanDiscovery::wifi, false, true) == State::connected);
+        expect (LanDiscovery::tunnelState (LanDiscovery::metered, false, true) == State::connected);
+
         beginTest ("only unique Tailscale addresses are kept");
         const auto a = LanDiscovery::parseAddresses ("100.101.102.103\n192.168.0.10\n\n  100.101.102.103 \n"
                                                     "fd7a:115c:a1e0::1\nnot an ip\n100.200.1.1\n100.64.0.1\n");

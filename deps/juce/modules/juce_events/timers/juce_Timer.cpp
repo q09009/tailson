@@ -23,6 +23,15 @@
 namespace juce
 {
 
+#if JUCE_ANDROID
+static std::atomic<bool> coalesceBackgroundTimers { false };
+
+void Timer::setBackgroundTimerCoalescing (bool enabled) noexcept
+{
+    coalesceBackgroundTimers.store (enabled, std::memory_order_relaxed);
+}
+#endif
+
 class Timer::TimerThread final : private Thread,
                                  private DeletedAtShutdown,
                                  private AsyncUpdater
@@ -86,6 +95,12 @@ public:
 
             // don't wait for too long because running this loop also helps keep the
             // Time::getApproximateMillisecondTimer value stay up-to-date
+           #if JUCE_ANDROID
+            // Group staggered UI callbacks into the existing 100 ms clock tick.
+            // Use elapsed wall time above so slower timers retain their cadence.
+            if (coalesceBackgroundTimers.load (std::memory_order_relaxed))
+                timeUntilFirstTimer = 100;
+           #endif
             wait (jlimit (1, 100, timeUntilFirstTimer));
         }
     }

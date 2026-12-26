@@ -19,6 +19,16 @@ struct LanDiscovery
     static bool notificationSettings(bool open = false);
     inline static std::atomic<bool> noisy { false };
     enum Network { unknown, wifi, ethernet, cellular, metered, offline };
+    // Android has no Tailscale CLI. A bound local tunnel is not proof that a
+    // particular peer is online. Never show a stale binding as usable offline.
+    enum class TunnelState { offline, paused, waiting, connected };
+    static TunnelState tunnelState(Network link, bool paused, bool bound)
+    {
+        if (link == offline) return TunnelState::offline;
+        if (paused) return TunnelState::paused;
+        return bound ? TunnelState::connected : TunnelState::waiting;
+    }
+
     static Network network(bool manualSession, bool canPrompt, int warningMB);
 
     /** Message thread, every few seconds. Starts announcing this device / searching on first use and

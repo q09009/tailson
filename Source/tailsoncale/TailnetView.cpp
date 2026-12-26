@@ -217,6 +217,9 @@ void TailnetView::connectTo (const juce::String& hostOrIp, const juce::String& l
         juce::MessageManager::callAsync ([safe, ip, host, label, alive] {
             if (! alive->load() || safe == nullptr) return;
             if (ip.isEmpty() || safe->processor.isAddressBlocked (ip) || ! safe->processor.tunnelReady()) {
+               #if JUCE_ANDROID
+                safe->addressErrorUntil = juce::Time::getMillisecondCounterHiRes() + 4500;
+               #endif
                 safe->tsStateLabel.setText (! safe->processor.tunnelReady() ? TRANS ("Waiting for Tailscale")
                     : TRANS ("Use an unblocked Tailscale IPv4 address or MagicDNS name"), juce::dontSendNotification);
                 return;
@@ -231,8 +234,33 @@ void TailnetView::connectTo (const juce::String& hostOrIp, const juce::String& l
     });
 }
 
+#if JUCE_ANDROID
+void TailnetView::updateTunnelLabel()
+{
+    if (juce::Time::getMillisecondCounterHiRes() < addressErrorUntil) return;
+    using State = LanDiscovery::TunnelState;
+    juce::String label;
+    switch (LanDiscovery::tunnelState (processor.networkType(), processor.dataPaused(), processor.tunnelReady()))
+    {
+        case State::offline:   label = TRANS ("Offline"); break;
+        case State::paused:    label = TRANS ("Data paused"); break;
+        case State::waiting:   label = TRANS ("Waiting for Tailscale"); break;
+        case State::connected:
+            label = TRANS ("Tailscale connected");
+            if (auto ip = processor.localTunnelIP(); ip.isNotEmpty()) label << "  " << ip;
+            break;
+    }
+    tsStateLabel.setText (label, juce::dontSendNotification);
+}
+#endif
+
 void TailnetView::startStatusQuery()
 {
+   #if JUCE_ANDROID
+    addressErrorUntil = 0;
+    updateTunnelLabel();
+    rebuildRows();
+   #else
     if (queryRunning.exchange (true)) return;
     juce::Component::SafePointer<TailnetView> safe (this);
     juce::Thread::launch ([safe, alive = alive] {
@@ -251,6 +279,7 @@ void TailnetView::startStatusQuery()
             safe->rebuildRows();
         });
     });
+   #endif
 }
 
 void TailnetView::updateCaptureLabel()
@@ -280,7 +309,11 @@ void TailnetView::timerCallback()
     updateCaptureLabel();
     auto pending = processor.getPendingApprovalAddresses();
     if (pending != lastPending) rebuildRows();
+   #if JUCE_ANDROID
+    updateTunnelLabel();
+   #else
     if (++tick % 10 == 0) startStatusQuery(); // tailscale state every 10 s
+   #endif
 }
 
 void TailnetView::rebuildRows()

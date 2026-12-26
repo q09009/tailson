@@ -632,6 +632,7 @@ public:
             if (auto* proc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
                 proc->backgroundAudioDevice = [this](bool needed) {
                     if (!mainWindow || mainWindow->pluginHolder->isInterAppAudioConnected()) return;
+                    juce::Timer::setBackgroundTimerCoalescing(!needed);
                     auto& manager = mainWindow->getDeviceManager();
                     if (needed && !manager.getCurrentAudioDevice()) manager.restartLastAudioDevice();
                     if (!needed && manager.getCurrentAudioDevice()) manager.closeAudioDevice();
@@ -810,6 +811,7 @@ public:
 
 #if JUCE_ANDROID
         stopTimer();
+        juce::Timer::setBackgroundTimerCoalescing(false);
         if (mainWindow)
             if (auto* proc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get()))
                 proc->backgroundAudioDevice = {};
@@ -929,6 +931,7 @@ public:
         if (mainWindow && mainWindow->pluginHolder)
             if (auto* p = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get()))
                 p->setAppBackground(false);
+        juce::Timer::setBackgroundTimerCoalescing(false);
        #endif
         Desktop::getInstance().setScreenSaverEnabled(false);
         

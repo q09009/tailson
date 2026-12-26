@@ -63,7 +63,12 @@ private:
     ::juce::StringArray lastPending;
     std::atomic<bool> queryRunning { false };
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
+   #if JUCE_ANDROID
+    void updateTunnelLabel();
+    double addressErrorUntil = 0;
+   #else
     int tick = 0;
+   #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TailnetView)
 };
