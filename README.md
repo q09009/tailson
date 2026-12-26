@@ -42,6 +42,8 @@ On the device you want to control, grant the controller **Allow control of my in
 
 From the controller, select a role in the remote row. The arrow shows the sender's selected destination. Check connection and playback status separately. **Stop all** requests standby on devices you can control and stops local audio. Offline or unauthorized peers may keep playing. Revoke control in **…**. Restarting restores membership in standby and preserves device approvals, remote grants and saved mixes. Older clients retain the original audio protocol and cannot be controlled remotely.
 
+On Android 0.8.1, joined devices in background standby release the audio device while keeping remote control available. Check notification access in Settings to open Android's notification controls. If a destination stops responding, media pauses after about three seconds while the connection has more time to recover.
+
 ### Mobile data
 
 On Android, standby traffic is blocked on cellular, metered and unknown networks by default. **Settings → Allow standby on mobile data** opts in to presence traffic. Remote starts remain disabled there. Remotely started audio stops on a switch to mobile. To use mobile audio, select **Input** or **Output** on the phone yourself. A manual session can continue across a Wi-Fi handoff. Enable notifications for warnings. **Leave** stops both audio and mobile standby traffic.

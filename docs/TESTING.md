@@ -2,6 +2,14 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.8.1 regression checks
+
+1. Join two Android devices in standby. Turn off one screen, check that audio streams close and compare idle CPU over equal intervals. Start its output remotely, confirm the stream opens before success, then stop it and check that audio closes again.
+2. Check Korean role and permission labels on a fresh build. Open notification settings from TailSON and verify the status on return.
+3. With continuous audio, interrupt output connectivity for four seconds. Check media pauses after about 3.2 seconds without immediately losing the session. Restore the link and test a longer outage as well.
+4. Use long names on a narrow phone. Check that the route to the local output uses the local label and wraps without covering other controls. Disconnect a muted sender, verify its mix controls disappear, then reconnect and check the saved mix.
+5. Cancel Android capture and leave. Verify the old error clears. Repeat a remote command while pending, revoke control, and check that the affected device and failure are identifiable.
+
 ## 0.8.0 membership and remote control
 
 Use a Windows PC, an Android phone and optionally a second controller. Start with quiet playback and metered Wi-Fi for data tests.

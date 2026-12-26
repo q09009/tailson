@@ -608,6 +608,18 @@ public:
     void runTest() override
     {
         const juce::String phone ("100.65.1.2"), tablet ("100.65.1.3");
+        beginTest ("Sleep only for background standby, wake ahead of a requested output");
+        expect (DevicePolicy::needsAudio (false, false, false, false));
+        expect (!DevicePolicy::needsAudio (true, false, false, false));
+        expect (DevicePolicy::needsAudio (true, false, true, false));
+        expect (DevicePolicy::needsAudio (true, true, false, false));
+        expect (DevicePolicy::needsAudio (true, false, false, true));
+        beginTest ("Stop sending early without discarding the reconnect session");
+        expect (!DevicePolicy::mediaReady (false, 1000, 1001));
+        expect (DevicePolicy::mediaReady (true, 1000, 4100));
+        expect (!DevicePolicy::mediaReady (true, 1000, 4200));
+        expect (DevicePolicy::connected (true, 1000, 4200, ReconnectPolicy::silentGapMs));
+        expect (DevicePolicy::mediaReady (true, 4250, 4300));
         beginTest ("Membership stays private and does not start audio");
         {
             PresenceInfo p, q;

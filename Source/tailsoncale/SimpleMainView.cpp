@@ -116,6 +116,8 @@ SimpleMainView::SimpleMainView (SonobusAudioProcessor& p)
     resetUsage.onClick = [this] { processor.resetDataTotal(); updateHeader(); };
     mobile.setToggleState (processor.mobileStandby(), juce::dontSendNotification);
     mobile.onClick = [this] { processor.setMobileStandby (mobile.getToggleState()); };
+    notifications.onClick = [] { LanDiscovery::notificationSettings (true); };
+    addChildComponent (notifications);
     addChildComponent (mobile);
     addChildComponent (protect);
     addChildComponent (dataLabel);
@@ -328,6 +330,11 @@ void SimpleMainView::refreshAll()
     updateHeader();
     updateThisDevice();
     if (page == Page::Home) updateDevices();
+   #if JUCE_ANDROID
+    if (page == Page::Settings)
+        notifications.setButtonText (LanDiscovery::notificationSettings()
+            ? TRANS ("Notifications on - manage") : TRANS ("Notifications off - open settings"));
+   #endif
     if (page == Page::Stats) updateStats();
     updateApproval();
 }
@@ -400,6 +407,7 @@ void SimpleMainView::resized()
         themeBox.setBounds (themeRow.removeFromLeft (juce::jmin (220, themeRow.getWidth())));
         skipSilence.setBounds (r.removeFromTop (34));
        #if JUCE_ANDROID
+        notifications.setBounds (r.removeFromTop (36).reduced (0, 2));
         mobile.setBounds (r.removeFromTop (34));
         protect.setBounds (r.removeFromTop (34));
        #endif
@@ -462,7 +470,8 @@ void SimpleMainView::resized()
     for (auto* row : deviceRows)
     {
         row->extraHeight = wrappedHeight (row->headphones, w - 24);
-        const int h = (row->hasControls ? 104 : 64) + (row->participant ? 44 : 0) + row->extraHeight;
+        row->detailHeight = juce::jmax (0, wrappedHeight (row->detail, w - 74) - 18);
+        const int h = (row->hasControls ? 104 : 64) + (row->participant ? 44 : 0) + row->extraHeight + row->detailHeight;
         row->setBounds (0, y, w, h);
         y += h + 8;
     }
@@ -486,6 +495,7 @@ void SimpleMainView::showPage (Page p)
     statsViewport.setVisible (p == Page::Stats);
     skipSilence.setVisible (settings);
    #if JUCE_ANDROID
+    notifications.setVisible (settings);
     mobile.setVisible (settings);
     protect.setVisible (settings);
     warning.setVisible (p == Page::Stats);
@@ -852,9 +862,6 @@ void SimpleMainView::updateThisDevice()
             s = !member ? TRANS ("Join to choose a role")
                 : processor.dataPaused() ? TRANS ("Standby paused on mobile data")
                 : TRANS ("Standby - no audio shared");
-            const auto& cap = processor.getSystemAudioCapture();
-            if (cap.hasFailed() && cap.getLastError().isNotEmpty())
-                s << "\n" << cap.getLastError();
         }
         else
         {
@@ -888,9 +895,9 @@ void SimpleMainView::updateThisDevice()
                 q << "  -  " << juce::String (processor.getSampleRate() / 1000.0, 1) << " kHz " << TRANS ("stereo");
         }
     }
-    if (processor.dataPaused()) s = TRANS ("Data paused. Join or select output to connect.");
+    if (processor.dataPaused()) s = TRANS ("Data paused. Select input or output locally.");
     else if (! processor.tunnelReady()) s = TRANS ("Waiting for Tailscale");
-    if (processor.controlStatus().isNotEmpty()) s = processor.controlStatus();
+    else if (processor.controlStatus().isNotEmpty()) s = processor.controlStatus();
     const bool linesChanged = roleStatus.getText() != s;
     roleStatus.setText (s, juce::dontSendNotification);
     const bool qualityChanged = linesChanged || qualityLabel.getText().isEmpty() != q.isEmpty();
@@ -930,6 +937,9 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
 {
     std::map<juce::String, DeviceItem> items;
     juce::StringArray selfIps = status.self.ips;
+    // Android has no Tailscale CLI. Use the address bound by the audio socket.
+    const auto bound = processor.localTunnelIP();
+    if (bound.isNotEmpty()) selfIps.addIfNotAlreadyThere (bound);
 
     auto get = [&] (const juce::String& ip) -> DeviceItem& {
         auto& it = items[ip];
@@ -1001,8 +1011,8 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
             parts.add (TRANS ("Input"));
             if (pit->second.info.target.isNotEmpty()) {
                 const auto target = pit->second.info.target;
-                parts.add (juce::String::fromUTF8 ("\xe2\x86\x92 ") + (selfIps.contains (target)
-                           ? processor.getDeviceName() : nameForAddress (target)));
+                parts.set (0, TRANS ("Input") + juce::String::fromUTF8 (" \xe2\x86\x92 ")
+                           + (selfIps.contains (target) ? TRANS ("This device") : nameForAddress (target)));
             }
             if (iAmOutput && connected)
             {
@@ -1051,6 +1061,7 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
             it.participant = processor.isJoined() && processor.isAddressApproved (ip) && p.participating();
             if (it.participant) {
                 it.grants = p.grants;
+                if (processor.controlBusy (ip)) it.grants |= 32;
                 it.canSend = p.canSend;
                 if (p.pending) parts.add (TRANS ("Waiting for capture approval"));
                 else if (!p.remoteAvailable) parts.add (TRANS ("Remote start disabled"));
@@ -1075,6 +1086,9 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
                 parts.add (TRANS ("ping") + " " + juce::String (juce::roundToInt (li.pingMs)) + " ms");
             parts.add (TRANS ("buffer") + " " + juce::String (juce::roundToInt (processor.getRemotePeerBufferTime (idx))) + " ms");
         }
+        it.localMix = iAmOutput && connected && (!running || pit->second.info.joined);
+        if (processor.controlBusy (ip) && !(running && pit->second.info.pending))
+            parts.insert (0, TRANS ("Waiting for remote device"));
         it.status = parts.joinIntoString (separator());
         out.add (it);
     }
@@ -1088,11 +1102,10 @@ juce::Array<SimpleMainView::DeviceItem> SimpleMainView::collectDevices()
 void SimpleMainView::updateDevices()
 {
     auto items = collectDevices();
-    const bool iAmOutput = processor.isOutputDevice();
 
     juce::StringArray keys;
     for (auto& it : items)
-        keys.add (it.address + "|" + juce::String (it.grants) + (it.canSend ? "s" : "") + (it.participant ? "p" : "") + (it.mix ? "m" : "") + "|" + it.headphones + "|" + juce::String (it.peerIndex) + "|" + ((iAmOutput && it.peerIndex >= 0) ? "c" : ""));
+        keys.add (it.address + "|" + juce::String (it.grants) + (it.canSend ? "s" : "") + (it.participant ? "p" : "") + (it.mix ? "m" : "") + "|" + it.headphones + "|" + juce::String (it.peerIndex) + "|" + (it.localMix ? "c" : ""));
 
     if (keys != rowKeys)
     {
@@ -1104,12 +1117,14 @@ void SimpleMainView::updateDevices()
             auto* row = deviceRows.add (new DeviceRow());
             styleLabel (row->name, 15.0f, true, pal().text);
             styleLabel (row->detail, 12.0f, false, pal().dim);
+            row->detail.setMinimumHorizontalScale (1.f);
+            row->detail.setText (it.status, juce::dontSendNotification);
             styleLabel (row->headphones, 13.0f, false, pal().text);
             row->headphones.setText (it.headphones, juce::dontSendNotification);
             row->addAndMakeVisible (row->headphones);
             row->palette = &laf.palette();
             row->participant = it.participant;
-            row->hasControls = it.mix || (iAmOutput && it.peerIndex >= 0);
+            row->hasControls = it.mix || it.localMix;
             const auto ip = it.address;
             row->addAndMakeVisible (row->access);
             row->access.setTooltip (TRANS ("Permissions"));
@@ -1142,7 +1157,7 @@ void SimpleMainView::updateDevices()
             if (it.participant) {
                 for (auto* b : {&row->input, &row->idle, &row->output}) row->addAndMakeVisible (b);
                 const bool sending = (it.grants & 16) != 0, playing = (it.grants & 8) != 0;
-                const bool start = (it.grants & 4) != 0;
+                const bool start = (it.grants & 4) != 0 && !(it.grants & 32);
                 row->input.setEnabled (it.canSend && start && !sending && (it.grants & 1) && (!playing || (it.grants & 2)));
                 row->output.setEnabled (start && !playing && (it.grants & 2) && (!sending || (it.grants & 1)));
                 row->idle.setEnabled ((sending && (it.grants & 1)) || (playing && (it.grants & 2)));
@@ -1152,6 +1167,8 @@ void SimpleMainView::updateDevices()
             }
             const int i = it.peerIndex;
             if (it.mix) {
+                row->mute.setEnabled (!(it.grants & 32));
+                row->volume.setEnabled (!(it.grants & 32));
                 styleSlider (row->volume);
                 row->volume.setTooltip (TRANS ("Remote playback volume"));
                 auto send = [safe, ip, row] {
@@ -1204,12 +1221,16 @@ void SimpleMainView::updateDevices()
         resized();
     }
 
+    bool relayout = false;
     for (int k = 0; k < items.size() && k < deviceRows.size(); ++k)
     {
         auto& it = items.getReference (k);
         auto* row = deviceRows[k];
         row->name.setText (it.name, juce::dontSendNotification);
-        row->detail.setText (it.status, juce::dontSendNotification);
+        if (row->detail.getText() != it.status) {
+            row->detail.setText (it.status, juce::dontSendNotification);
+            relayout = true;
+        }
         if (row->dot != it.dot || row->getName() != it.name) { row->dot = it.dot; row->setName (it.name); row->repaint(); }
         if (it.mix) {
             if (!row->volume.isMouseButtonDown()) row->volume.setValue (it.volume / 100.0, juce::dontSendNotification);
@@ -1223,6 +1244,7 @@ void SimpleMainView::updateDevices()
         }
     }
 
+    if (relayout) resized();
     if (items.isEmpty())
         emptyLabel.setText (hasTailscaleCli ? TRANS ("No other devices found on your tailnet.")
                                             : TRANS ("Devices appear here once they are found.\nAdd one by Tailscale IP or MagicDNS name in Settings."),
@@ -1287,12 +1309,13 @@ void SimpleMainView::DeviceRow::paint (juce::Graphics& g)
 void SimpleMainView::DeviceRow::resized()
 {
     auto r = getLocalBounds().reduced (12, 0);
-    auto top = r.removeFromTop (64).reduced (0, 12);
+    auto top = r.removeFromTop (64 + detailHeight).reduced (0, 12);
     top.removeFromLeft (38 + 12);
-    access.setBounds (top.removeFromRight (40).reduced (2));
+    auto description = top.removeFromBottom (18 + detailHeight);
+    access.setBounds (top.removeFromRight (40).withSizeKeepingCentre (36, 30));
     if (hasControls) mute.setBounds (top.removeFromRight (80).withSizeKeepingCentre (80, 30));
     name.setBounds (top.removeFromTop (22));
-    detail.setBounds (top);
+    detail.setBounds (description);
     headphones.setBounds (r.removeFromTop (extraHeight));
     if (participant) {
         auto roles = r.removeFromTop (44).reduced (0, 5);

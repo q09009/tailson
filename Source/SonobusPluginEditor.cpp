@@ -5367,6 +5367,13 @@ bool SonobusAudioProcessorEditor::setupLocalisation(const String & overrideLang)
 
     const char * rawdata = BinaryData::getNamedResource(resname.toRawUTF8(), retbytes);
     const char * rawdataf = BinaryData::getNamedResource(resfname.toRawUTF8(), retfbytes);
+   #if JUCE_ANDROID && __has_include("TailsonKorean.h")
+    #include "TailsonKorean.h"
+    if (slang == "ko") {
+        rawdataf = tailsonKorean;
+        retfbytes = sizeof(tailsonKorean) - 1;
+    }
+   #endif
 
     File   userfilename;
     if (JUCEApplication::isStandaloneApp() && mSettingsFolder.getFullPathName().isNotEmpty()) {
