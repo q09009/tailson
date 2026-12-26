@@ -629,6 +629,14 @@ public:
 
 
 #if JUCE_ANDROID
+            if (auto* proc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
+                proc->backgroundAudioDevice = [this](bool needed) {
+                    if (!mainWindow || mainWindow->pluginHolder->isInterAppAudioConnected()) return;
+                    auto& manager = mainWindow->getDeviceManager();
+                    if (needed && !manager.getCurrentAudioDevice()) manager.restartLastAudioDevice();
+                    if (!needed && manager.getCurrentAudioDevice()) manager.closeAudioDevice();
+                };
+            }
             startTimer(500);
 #endif
         }
@@ -801,6 +809,10 @@ public:
         }
 
 #if JUCE_ANDROID
+        stopTimer();
+        if (mainWindow)
+            if (auto* proc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get()))
+                proc->backgroundAudioDevice = {};
         setAndroidForegroundServiceActive(false);
   #if JUCE_OPENGL
         detachGL();

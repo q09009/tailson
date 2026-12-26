@@ -16,6 +16,7 @@ struct LanDiscovery
 {
     static bool isSupported();
     static void captureNotice(bool);
+    static bool notificationSettings(bool open = false);
     inline static std::atomic<bool> noisy { false };
     enum Network { unknown, wifi, ethernet, cellular, metered, offline };
     static Network network(bool manualSession, bool canPrompt, int warningMB);

@@ -13,6 +13,7 @@ void JNICALL audioBecomingNoisy(JNIEnv*, jclass) { tailsoncale::LanDiscovery::no
 namespace juce {
  #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
     CALLBACK (::audioBecomingNoisy, "onNoisy", "()V") \
+    STATICMETHOD (notificationSettings, "notificationSettings", "(Landroid/content/Context;Z)Z") \
     STATICMETHOD (captureNotice, "captureNotice", "(Landroid/content/Context;Z)V") \
     STATICMETHOD (network, "network", "(Landroid/content/Context;Landroid/app/Activity;ZZI)I") \
     STATICMETHOD (poll, "poll", "(Landroid/content/Context;I)Ljava/lang/String;") \
@@ -36,6 +37,18 @@ juce::StringArray LanDiscovery::parseAddresses (const juce::String& lines)
 }
 
 #if JUCE_ANDROID
+
+bool LanDiscovery::notificationSettings(bool open)
+{
+    auto* env = juce::getEnv();
+    auto context = juce::getAppContext();
+    if (!env || !context.get()) return false;
+    auto enabled = env->CallStaticBooleanMethod(juce::TailsonNearbyDevices,
+        juce::TailsonNearbyDevices.notificationSettings, context.get(), (jboolean)open);
+    if (!env->ExceptionCheck()) return enabled;
+    env->ExceptionClear();
+    return false;
+}
 
 void LanDiscovery::captureNotice(bool visible)
 {
@@ -92,6 +105,7 @@ void LanDiscovery::stop()
 #else
 
 void LanDiscovery::captureNotice(bool) {}
+bool LanDiscovery::notificationSettings(bool) { return false; }
 bool LanDiscovery::isSupported() { return false; }
 LanDiscovery::Network LanDiscovery::network(bool, bool, int) { return ethernet; }
 juce::StringArray LanDiscovery::poll (int) { return {}; }

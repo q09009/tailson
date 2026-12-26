@@ -25,6 +25,25 @@ import java.util.Map;
 
 public class NearbyDevices
 {
+    public static boolean notificationSettings(Context context, boolean open) {
+        try {
+            if (open) {
+                android.content.Intent intent = new android.content.Intent();
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    intent.setAction(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+                } else {
+                    intent.setAction(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(android.net.Uri.parse("package:" + context.getPackageName()));
+                }
+                context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+            return context.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     public static void captureNotice(android.content.Context context, boolean visible) {
         DataAlert.show(context, visible ? DataHandoff.Action.WARN : DataHandoff.Action.CLEAR, false, -1);
     }

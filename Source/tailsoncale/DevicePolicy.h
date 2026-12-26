@@ -91,6 +91,19 @@ struct DevicePolicy
         return roleAllows && ! masterMuted && peerEnabled;
     }
 
+    // Pause media before declaring the session lost. Keep the control
+    // channel alive so a late reply can restart audio without a new invite.
+    static constexpr double mediaTimeoutMs = 3200.0;
+    static bool mediaReady (bool confirmed, double lastHeard, double now)
+    {
+        return confirmed && now >= lastHeard && now - lastHeard < mediaTimeoutMs;
+    }
+
+    static bool needsAudio (bool background, bool input, bool output, bool waking)
+    {
+        return !background || input || output || waking;
+    }
+
     static bool connected (bool confirmed, double lastHeard, double now, double timeout)
     {
         return confirmed && now - lastHeard < timeout;

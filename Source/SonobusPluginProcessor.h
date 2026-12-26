@@ -701,7 +701,10 @@ public:
     void setSkipSilence(bool enabled);
     bool peerSkippingSilence(int index) const;
     void saveDeviceMix(const String& address, float gain, bool muted);
-    void setAppBackground(bool flag) { mTsBackground = flag; }
+    void setAppBackground(bool flag);
+    std::function<void(bool)> backgroundAudioDevice;
+    String localTunnelIP() const { return mTsBoundAddress; }
+    bool controlBusy(const String& ip) const { return mRequests.count(ip) != 0; }
     bool appBackground() const { return mTsBackground.load(); }
     struct StreamStats {
         int64_t sent = 0, received = 0, lost = 0, gaps = 0;
@@ -1463,6 +1466,14 @@ private:
     void tsLeaveJoinTarget();
     void tsLoadRoleState();
     void tsControlTick();
+    void tsManageBackgroundAudio();
+    int networkWaitMs() const
+    {
+        // UDP reads and send notifications interrupt the longer idle wait.
+        return mTsTailnetOnly && appBackground() && !mTsRoleActive ? 200 : 20;
+    }
+    double mWakeDeadline = 0;
+    String mWakeRequest;
     void tsCancelCapture();
     void tsNotice(const String&);
     // Session, requests and permissions are owned by the message thread.

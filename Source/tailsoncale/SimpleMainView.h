@@ -44,6 +44,7 @@ private:
     ::juce::TextButton statsButton { TRANS ("Statistics") };
     ::juce::ToggleButton skipSilence { TRANS ("Pause audio transmission during silence") };
    #if JUCE_ANDROID
+    ::juce::TextButton notifications;
     ::juce::ToggleButton protect { TRANS ("Mute when headphones disconnect") };
     ::juce::Label dataLabel, totalLabel;
     ::juce::ComboBox warning;
@@ -73,6 +74,7 @@ private:
         ::juce::Colour dot;
         bool participant = false, mix = false, muted = false, canSend = false;
         int grants = 0, volume = 0;
+        bool localMix = false;
         int peerIndex = -1;       // connected SonoBus peer, -1 if none
         int order = 0;            // sort: output, joined, running, online, offline
     };
@@ -80,7 +82,7 @@ private:
     struct DeviceRow : public Component
     {
         ::juce::Label name, detail, headphones;
-        int extraHeight = 0;
+        int extraHeight = 0, detailHeight = 0;
         ::juce::Slider volume { ::juce::Slider::LinearHorizontal, ::juce::Slider::NoTextBox };
         ::juce::TextButton mute { TRANS ("Mute") };
         ::juce::Colour dot;

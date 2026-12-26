@@ -468,7 +468,7 @@ public:
             // if we are notified to send, the wait will return sooner than the timeout
 
             if (shouldwait) {
-                _processor.mSendWaitable.wait(20);
+                _processor.mSendWaitable.wait(_processor.networkWaitMs());
             }
 
             auto sentinel = _processor.mNeedSendSentinel.get();
@@ -499,7 +499,7 @@ public:
 
         while (!threadShouldExit()) {
          
-            if (_processor.mUdpSocket->waitUntilReady(true, 20) == 1) {
+            if (_processor.mUdpSocket->waitUntilReady(true, _processor.networkWaitMs()) == 1) {
                 _processor.doReceiveData();
             }
         }
@@ -521,9 +521,8 @@ public:
 
         while (!threadShouldExit()) {
          
-            Thread::sleep(20);
-            
-            _processor.handleEvents();                       
+            wait(_processor.networkWaitMs());
+            if (!threadShouldExit()) _processor.handleEvents();
         }
         
         DBG("Event thread finishing");
@@ -923,7 +922,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
         struct ReconnectTimer : public Timer {
             explicit ReconnectTimer(SonobusAudioProcessor & p) : proc(p) {}
-            void timerCallback() override { proc.tsRefreshTunnel(); proc.tsControlTick(); proc.tsAutoReconnectTick(); proc.tsPollLocalOutput(); proc.tsRolesTick(); }
+            void timerCallback() override { proc.tsRefreshTunnel(); proc.tsControlTick(); proc.tsAutoReconnectTick(); proc.tsPollLocalOutput(); proc.tsRolesTick(); proc.tsManageBackgroundAudio(); }
             SonobusAudioProcessor & proc;
         };
         mAutoReconnectTimer = std::make_unique<ReconnectTimer>(*this);
@@ -1226,14 +1225,15 @@ void SonobusAudioProcessor::initializeAoo(int udpPort)
         mClientThread = std::make_unique<ClientThread>(*this);
     }
     
-    uint32_t estWorkDurationMs = 10; // just a guess
-    int rtprio = 1; // all that is necessary
-
-#if JUCE_WINDOWS
-    // do not use startRealtimeThread() call because it triggers the whole process to be realtime, which we don't want
+#if JUCE_WINDOWS || JUCE_ANDROID
+    // Windows realtime affects the process. On Android JUCE implements
+    // realtime threads with an Oboe output stream per worker, which keeps
+    // AudioTrack active even when our playback device is closed.
     mSendThread->startThread(Thread::Priority::highest);
     mRecvThread->startThread(Thread::Priority::highest);
 #else
+    uint32_t estWorkDurationMs = 10;
+    int rtprio = 1;
     if (!mSendThread->startRealtimeThread( juce::Thread::RealtimeOptions{}.withPriority(rtprio).withMaximumProcessingTimeMs(estWorkDurationMs)))
     {
         DBG("Send thread failed to start realtime: trying regular");
@@ -3596,7 +3596,11 @@ void SonobusAudioProcessor::doSendData()
             const auto gap = nowtimems - remote->tsLastHeardMs.load();
             const bool recovering = mTsTailnetOnly && remote->tsSessionUp
                 && gap >= tailsoncale::ReconnectPolicy::silentGapMs && gap < 15000;
-            if (nowtimems > remote->lastSendPingTimeMs + (recovering ? 500.0 : PEER_PING_INTERVAL_MS)) {
+            const bool monitor = mTsTailnetOnly && remote->tsSessionUp && remote->sendActive;
+            if (monitor && gap >= tailsoncale::DevicePolicy::mediaTimeoutMs)
+                tsApplySendPolicy(remote);
+            const double interval = recovering ? 500.0 : (monitor ? 1000.0 : PEER_PING_INTERVAL_MS);
+            if (nowtimems > remote->lastSendPingTimeMs + interval) {
                 sendPingEvent(remote);
                 remote->lastSendPingTimeMs = nowtimems;
                 if (!remote->haveSentFirstPeerInfo) {
@@ -10828,6 +10832,7 @@ void SonobusAudioProcessor::setOutputDevice(bool flag)
 
 void SonobusAudioProcessor::setOutputDeviceByUser(bool flag)
 {
+    mNoticeUntil = 0;
     if (flag && !isJoined()) return;
     mTsAutoOut = {};
     mTsManualRole = flag;
@@ -10940,6 +10945,7 @@ void SonobusAudioProcessor::setJoined(bool on)
 
 void SonobusAudioProcessor::standby()
 {
+    mNoticeUntil = 0;
     mTsAutoOut = {};
     tsCancelCapture();
     if (isInputDevice()) setInputDevice(false);
@@ -11004,21 +11010,31 @@ String SonobusAudioProcessor::controlStatus() const
 bool SonobusAudioProcessor::control(const String& ip, tailsoncale::ControlAction action, int value)
 {
     using namespace tailsoncale;
-    if (!isJoined() || !tunnelReady() || dataPaused()) return false;
+    if (!isJoined() || !tunnelReady() || dataPaused()) {
+        tsNotice(TRANS("Check membership and network connection"));
+        return false;
+    }
     for (const auto& e : getPresenceEntries()) {
         const auto& p = e.info;
         if (ip != e.address || !e.running || !p.participating() || !isAddressApproved(ip)) continue;
         ControlRequest req {Uuid().toString(), p.session, p.stamp, p.revision, action, value};
         if (ControlPolicy::check(req, p.session, p.revision, p.stamp, p.grants,
-                                 p.joined, p.isOutput, p.remoteAvailable) != ControlResult::applied) break;
-        if (mRequests.count(ip) && action != ControlAction::idle) break;
+                                 p.joined, p.isOutput, p.remoteAvailable) != ControlResult::applied) {
+            tsNotice(!p.remoteAvailable && (action == ControlAction::input || action == ControlAction::output)
+                     ? TRANS("Remote start disabled") : TRANS("Check remote permissions and role"));
+            return false;
+        }
+        if (mRequests.count(ip) && action != ControlAction::idle) {
+            tsNotice(TRANS("Waiting for remote device"));
+            return false;
+        }
         mRequests[ip] = {req, Time::getMillisecondCounterHiRes() + 11000};
         mNoticeUntil = 0;
         tsUpdateOwnPresence();
         tsSendPresenceQueries();
         return true;
     }
-    tsNotice(TRANS("Remote control unavailable or busy"));
+    tsNotice(TRANS("Device offline or not participating"));
     return false;
 }
 
@@ -11071,6 +11087,20 @@ void SonobusAudioProcessor::answerCapture(bool allow)
     tsSendPresenceQueries();
 }
 
+void SonobusAudioProcessor::setAppBackground(bool flag)
+{
+    mTsBackground = flag;
+    if (flag) tsManageBackgroundAudio();
+}
+
+void SonobusAudioProcessor::tsManageBackgroundAudio()
+{
+    // Called on the message thread, outside the engine and presence locks.
+    if (!backgroundAudioDevice || !mTsTailnetOnly || !appBackground()) return;
+    backgroundAudioDevice(tailsoncale::DevicePolicy::needsAudio(appBackground(), isInputDevice(),
+                          isOutputDevice(), Time::getMillisecondCounterHiRes() < mWakeDeadline));
+}
+
 void SonobusAudioProcessor::tsControlTick()
 {
     using namespace tailsoncale;
@@ -11085,16 +11115,31 @@ void SonobusAudioProcessor::tsControlTick()
     for (const auto& e : peers) {
         const auto& ip = e.address;
         const auto& p = e.info;
-        if (!e.running || !isAddressApproved(ip) || !p.participating()) continue;
         auto it = mRequests.find(ip);
+        if (!e.running || !isAddressApproved(ip) || !p.participating()
+            || (it != mRequests.end() && it->second.request.session != p.session)) {
+            if (it != mRequests.end()) {
+                tsNotice(TRANS("Remote session ended - request cancelled"));
+                mRequests.erase(it);
+                changed = true;
+            }
+            continue;
+        }
         if (it != mRequests.end() && it->second.request.id == p.ack) {
             if (p.result == ControlResult::pending) {
                 tsNotice(TRANS("Waiting for capture approval"));
                 if (!it->second.awaitingApproval) it->second.until = now + 110000;
                 it->second.awaitingApproval = true;
             } else {
-                tsNotice(p.result == ControlResult::applied ? TRANS("Remote change applied")
-                         : TRANS("Remote request declined or outdated"));
+                const auto device = p.name.isEmpty() ? ip : p.name;
+                String result;
+                switch (p.result) {
+                    case ControlResult::applied: result = TRANS("Remote change applied"); break;
+                    case ControlResult::denied: result = TRANS("Remote permission denied"); break;
+                    case ControlResult::stale: result = TRANS("Role changed - try again"); break;
+                    default: result = TRANS("Remote audio unavailable"); break;
+                }
+                tsNotice(device + " - " + result);
                 mRequests.erase(it);
                 changed = true;
             }
@@ -11114,6 +11159,19 @@ void SonobusAudioProcessor::tsControlTick()
             || ((mCaptureFrom.isNotEmpty() || mRemoteCaptureStarting)
                                                && req.action != ControlAction::idle))
             result = ControlResult::unavailable;
+        // A sleeping output needs a first callback. Revalidate the request
+        // on the next tick, including its revision, permission and session.
+        if (result == ControlResult::applied && req.action == ControlAction::output
+            && !isOutputDevice() && appBackground() && backgroundAudioDevice
+            && (!mTsLastBlock || Time::getMillisecondCounter() - mTsLastBlock.load() > 3000)) {
+            if (mWakeRequest != req.id && now >= mWakeDeadline) {
+                mWakeRequest = req.id;
+                mWakeDeadline = now + 3500;
+                backgroundAudioDevice(true);
+            }
+            if (now < mWakeDeadline) continue;
+            result = ControlResult::unavailable;
+        }
         if (result == ControlResult::applied) {
             ++mControlRevision;
             switch (req.action) {
@@ -11174,9 +11232,10 @@ void SonobusAudioProcessor::tsControlTick()
         }
     }
     for (auto i = mRequests.begin(); i != mRequests.end();) {
-        if (now >= i->second.until || dataPaused()) {
+        if (now >= i->second.until || dataPaused() || !tunnelReady()) {
+            tsNotice(dataPaused() || !tunnelReady() ? TRANS("Check membership and network connection")
+                                                   : TRANS("Remote request timed out"));
             i = mRequests.erase(i);
-            tsNotice(TRANS("Remote request timed out"));
             changed = true;
         } else ++i;
     }
@@ -11200,6 +11259,7 @@ String SonobusAudioProcessor::getJoinTarget() const
 
 bool SonobusAudioProcessor::setInputDevice(bool flag, bool local)
 {
+    if (flag && local) mNoticeUntil = 0;
     if (flag && !isJoined()) return false;
     ++mControlRevision;
     tsCancelCapture();
@@ -11410,7 +11470,10 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     mTsSendOnlyTo = target;
     mTsRestrictSend = mTsTailnetOnly || p.isOutput || p.joined || isSystemAudioCaptureEnabled();
     mTsSharing = p.joined && !p.isOutput;
-    mTsRoleActive = p.isOutput || p.joined;
+    if (mTsRoleActive.exchange(p.isOutput || p.joined) != (p.isOutput || p.joined)) {
+        mSendWaitable.signal();
+        if (mEventThread) mEventThread->notify();
+    }
     mTsOutputActive = p.isOutput;
 }
 
@@ -11520,8 +11583,7 @@ void SonobusAudioProcessor::tsApplySendPolicy(RemotePeer* peer)
     const ScopedLock lock(mPresenceLock);
     const auto& ip = peer->endpoint->ipaddr;
     const bool route = mTsBound && !dataPaused() && !peer->blockedUs && peer->tsInvited && peer->tsRemoteReady
-        && tailsoncale::DevicePolicy::connected(peer->tsSessionUp, peer->tsLastHeardMs,
-             Time::getMillisecondCounterHiRes(), tailsoncale::ReconnectPolicy::silentGapMs)
+        && tailsoncale::DevicePolicy::mediaReady(peer->tsSessionUp, peer->tsLastHeardMs, Time::getMillisecondCounterHiRes())
         && mTsAccess.mayRoute(ip, mTsSharing && mSysCaptureEnabled.get(), mTsSendOnlyTo);
     const bool allow = tailsoncale::DevicePolicy::canSend(route, mMainSendMute.get(), peer->sendAllowCache);
     if (peer->sendAllow.exchange(allow) == allow) return;
@@ -11639,8 +11701,10 @@ void SonobusAudioProcessor::tsRolesTick()
     }
 
     if (isInputDevice() && mSystemCapture && mSystemCapture->hasFailed()) {
+        const auto error = mSystemCapture->getLastError();
         // the user declined the capture permission/consent or stopped sharing from the system UI
         setInputDevice(false);
+        tsNotice(error.isNotEmpty() ? error : TRANS("Audio capture stopped"));
         return;
     }
 
