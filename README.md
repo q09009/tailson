@@ -31,15 +31,20 @@ Linux sender: experimental. macOS / iOS: not yet. Read [docs/KNOWN_LIMITATIONS.m
 
 1. Install Tailscale on every device and log in to the same tailnet.
 2. Install TailSON on every device. It listens on UDP **11000** (Tailscale IPv4 on Windows, Linux and Android).
-3. On the device you listen on (e.g. the phone with the earbuds) tick **Use this device as the output**. Confirm a new output on each device that should follow it.
-4. On every computer (or Android 10+ phone) you want to hear, press **Join** (a phone asks for screen/audio capture consent — choose the whole screen; only audio is sent). On the sender, approve the output once, including after upgrading from 0.7.2. The output asks once *"X wants to join"* → **Allow**. Approvals persist across restarts.
-5. Play something on the joined devices.
+3. Press **Join** on each device. This opens a standby session. Select **Output** on the device you want to listen on and **Input** on each sender. Android 10+ asks for capture consent on the phone. Choose the whole screen. Only audio is sent.
+4. Approve the output on each sender and allow each sender on the output. Play audio. Select **Standby** to stop sharing or listening while staying available. **Leave** also ends remote control.
 
-The home screen lists the devices on your tailnet with their role (Output / Joined / TailSON open / Online / Offline). On the output, joined devices get a volume slider and mute. **Settings** has manual add by IP / MagicDNS name, approvals, auto-reconnect, automatic output switching, theme, audio settings and **Advanced** (the full SonoBus mixer).
+### Control from one device (0.8.0)
 
-On Android 0.7.7, TailSON pauses discovery and reconnects on mobile, metered or unknown networks until you press **Join** or select **Use this device as output**. A session you started manually stays active when switching from Wi-Fi to mobile data. To stop, leave or turn off output. Automatic headphone switching and roles restored at startup only work on confirmed unmetered Wi-Fi or Ethernet. A VPN can hide the network type. Update both endpoints so the sender also stops audio when the receiver goes silent.
+Update both ends, join, and open **…** next to each peer. Verify its Tailscale IP before approving audio on both devices. On the sender, enable **Trust as audio destination** for the intended receiver. This allows the sender to follow that output automatically. An existing output approval still works.
 
-On Android 0.7.8, allow notifications for a warning when a manual session switches from Wi-Fi to cellular. Tap the warning to return to TailSON. Audio continues until you leave or disable output. If the active network hides its transport for three seconds, TailSON warns that mobile data may be in use.
+On the device you want to control, grant the controller **Allow control of my input** and/or **Allow control of my output**. Both start off. Input control lets that peer start sharing your system audio with a trusted output. Windows can start without another prompt. Android displays a request to review on the phone and still requires system capture consent. Output control includes TailSON playback volume and mute. Switching directly between active roles requires both permissions.
+
+From the controller, select a role in the remote row. The arrow shows the sender's selected destination. Check connection and playback status separately. **Stop all** requests standby on devices you can control and stops local audio. Offline or unauthorized peers may keep playing. Revoke control in **…**. Restarting restores membership in standby and preserves device approvals, remote grants and saved mixes. Older clients retain the original audio protocol and cannot be controlled remotely.
+
+### Mobile data
+
+On Android, standby traffic is blocked on cellular, metered and unknown networks by default. **Settings → Allow standby on mobile data** opts in to presence traffic. Remote starts remain disabled there. Remotely started audio stops on a switch to mobile. To use mobile audio, select **Input** or **Output** on the phone yourself. A manual session can continue across a Wi-Fi handoff. Enable notifications for warnings. **Leave** stops both audio and mobile standby traffic.
 
 The Android header shows network type and estimated session usage on mobile, metered and unidentified networks. **Statistics** shows the running total, a reset button and a session warning (100 MB by default, adjustable or off). This counts TailSON UDP traffic in both directions, including control packets. Network changes are sampled about once a second. VPN overhead, traffic outside TailSON and carrier accounting can differ. A warning does not stop playback.
 

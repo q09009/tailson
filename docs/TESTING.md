@@ -2,6 +2,19 @@
 
 Testing began on 2026-12-08 on the development PC (Windows 11 Pro build 26300, Tailscale running, 9 tailnet peers). Targets that could not be tested are listed as such.
 
+## 0.8.0 membership and remote control
+
+Use a Windows PC, an Android phone and optionally a second controller. Start with quiet playback and metered Wi-Fi for data tests.
+
+1. Upgrade a 0.7.8 sender and output with saved mixes. Check both return to standby without capture or playback. Confirm remembered approvals, gain and mute, then leave and restart to verify non-membership.
+2. Join both. Check standby creates no media session. Confirm the peer IP before mutual approval. Verify no controls are enabled by approval alone. Pre-authorize the audio destination separately.
+3. Grant only output control. Start the remote output, change its volume and mute. Verify system volume and saved peer mutes stay unchanged. Check that switching to input requires the other grant.
+4. Grant input and start the PC from the phone. Confirm the destination and actual audio. Reverse roles without leaving. On Android test notification tap, denial, expiry, system capture cancellation and approval. Verify no microphone fallback. Repeat with notifications disabled using the in-app prompt.
+5. Race controllers against a local change. Check stale commands fail. Revoke control during remote input. Leave and rejoin while a command is in flight. Verify no automatic restart.
+6. Use two senders. Check both routes, individual mute, master mute, and **Stop all**. Verify authorized devices stay joined. Repeat with one offline and one lacking grants.
+7. Lock the phone in standby. Check remote output and input requests. Switch to metered Wi-Fi while idle, during approval, during remote audio and during manual audio. Verify default blocking, optional standby, remote role shutdown, and the manual session warning. Disable standby access and verify traffic stops. Repeat with a disconnected tunnel.
+8. Repeat the audio regressions below using **Join → Input** and **Join → Output**. Check a 0.7.8 peer can stream with explicit audio approval but exposes no remote controls.
+
 ## 0.7.8 audio and data regressions
 
 The device policy tests exercise independent master and per-device mute, headset protection, stale audio callbacks, retry throttling, reduced discovery payloads, and data warning thresholds. For local integration, use two approved devices with a continuous test signal and the receive volume set low. Watch both endpoints in Statistics. Use metered Wi-Fi instead of a cellular plan for data tests.

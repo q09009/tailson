@@ -887,6 +887,18 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     if (mTsTailnetOnly) {
         mTsRestrictSend = true;
         tsLoadAccess();
+        // Migrate old send/output selections to membership only. Neither
+        // local capture nor remotely enabled audio survives process restart.
+        const bool member = (bool)mGlobalState.getProperty("tsMember", isInputDevice() || isOutputDevice());
+        if (member) mTsSession = Uuid().toString();
+        mMobileStandby = (bool)mGlobalState.getProperty("tsMobileStandby", false);
+        mGlobalState.setProperty("tsMember", member, nullptr);
+        mGlobalState.setProperty("tsJoined", false, nullptr);
+        mGlobalState.setProperty("tsIsOutput", false, nullptr);
+        mGlobalState.setProperty("tsSystemCapture", false, nullptr);
+        mGlobalState.removeProperty("tsClaimTime", nullptr);
+        mGlobalState.removeProperty("tsClaimId", nullptr);
+        storeGlobalState();
         mTsProtect = (bool)mGlobalState.getProperty("tsHeadphoneMute", false);
         mTsWarningMB = (int)mGlobalState.getProperty("tsWarningMB", 100);
         mTsUsage.saved = mTsUsage.total = mGlobalState.getProperty("tsDataBytes").toString().getLargeIntValue();
@@ -902,7 +914,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     
     // TailSON
     mSystemCapture = std::make_unique<tailsoncale::SystemAudioCapture>();
-    if (!isplugin && tailsoncale::SystemAudioCapture::isSupported() && (!mTsTailnetOnly || (isJoined() && !isOutputDevice())) && (bool) mGlobalState.getProperty("tsSystemCapture", false)) {
+    if (!isplugin && tailsoncale::SystemAudioCapture::isSupported() && (!mTsTailnetOnly || (isInputDevice() && !isOutputDevice())) && (bool) mGlobalState.getProperty("tsSystemCapture", false)) {
         mSysCaptureEnabled = true; // actually started in prepareToPlay
     }
 
@@ -911,7 +923,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
         struct ReconnectTimer : public Timer {
             explicit ReconnectTimer(SonobusAudioProcessor & p) : proc(p) {}
-            void timerCallback() override { proc.tsRefreshTunnel(); proc.tsAutoReconnectTick(); proc.tsPollLocalOutput(); proc.tsRolesTick(); }
+            void timerCallback() override { proc.tsRefreshTunnel(); proc.tsControlTick(); proc.tsAutoReconnectTick(); proc.tsPollLocalOutput(); proc.tsRolesTick(); }
             SonobusAudioProcessor & proc;
         };
         mAutoReconnectTimer = std::make_unique<ReconnectTimer>(*this);
@@ -1014,18 +1026,19 @@ void SonobusAudioProcessor::tsRefreshDataPolicy()
 #if JUCE_ANDROID
     if (!mTsTailnetOnly) return;
     const bool wasUnmetered = mTsUnmetered;
-    const bool manual = mTsManualRole && (isJoined() || isOutputDevice());
-    if (!manual) mTsUsage.count = false;
-    const int warning = mTsUsage.update(manual, mTsWarningMB);
+    const bool manual = mTsManualRole && (isInputDevice() || isOutputDevice());
+    const bool standbyAllowed = mMobileStandby && isJoined() && !isInputDevice() && !isOutputDevice();
+    if (!manual && !standbyAllowed) mTsUsage.count = false;
+    const int warning = mTsUsage.update(manual || standbyAllowed, mTsWarningMB);
     // Allow the consent flow to finish before requesting notification permission.
-    const bool canPrompt = isOutputDevice() || (mSystemCapture && mSystemCapture->isRunning());
+    const bool canPrompt = isJoined() && (!isInputDevice() || (mSystemCapture && mSystemCapture->isRunning()));
     using Network = tailsoncale::LanDiscovery;
-    mTsNetwork = Network::network(manual, canPrompt, warning);
+    mTsNetwork = Network::network(manual || standbyAllowed, canPrompt, warning);
     mTsUnmetered = mTsNetwork == Network::wifi || mTsNetwork == Network::ethernet;
-    mTsUsage.count = manual && !mTsUnmetered;
-    if (!manual || mTsUsage.total - mTsUsage.saved >= 5000000) tsSaveUsage();
-    const bool pause = !tailsoncale::DevicePolicy::allowTraffic(mTsUnmetered, mTsManualRole,
-                                                               isJoined(), isOutputDevice());
+    mTsUsage.count = (manual || standbyAllowed) && !mTsUnmetered;
+    if ((!manual && !standbyAllowed) || mTsUsage.total - mTsUsage.saved >= 5000000) tsSaveUsage();
+    const bool pause = !standbyAllowed && !tailsoncale::DevicePolicy::allowTraffic(mTsUnmetered, mTsManualRole,
+                                                               isInputDevice(), isOutputDevice());
     if (mTsDataPaused.exchange(pause) != pause) {
         mTsLastQueryMs = 0;
         mReconnectPolicy.resetBackoff();
@@ -1072,13 +1085,14 @@ void SonobusAudioProcessor::tsRefreshTunnel()
     }
     tsRefreshDataPolicy();
     if (dataPaused()) {
+        tsCancelCapture();
         if (isOutputDevice()) setOutputDevice(false);
-        if (isJoined()) setJoined(false);
+        if (isInputDevice()) setInputDevice(false);
         return;
     }
     // Standby needs fewer adapter scans. While receiving, a replacement
     // VPN interface should be picked up on the next one-second tick.
-    const int interval = !mTsBound || isOutputDevice() ? 1 : (appBackground() && !isJoined() ? 6 : 3);
+    const int interval = !mTsBound || isOutputDevice() ? 1 : (appBackground() && !isInputDevice() ? 6 : 3);
     if (++mTsNetworkPoll < interval) return;
     mTsNetworkPoll = 0;
     const auto address = tailsoncale::TailscaleStatus::localTunnelAddress();
@@ -10386,6 +10400,8 @@ void SonobusAudioProcessor::tsLoadAccess()
     for (const auto& entry : mGlobalState.getChildWithName(tsApprovedAddressesKey)) {
         const auto ip = tsNormalizeAddr(entry.getProperty(tsAddressValueKey).toString());
         if (!mTsAccess.approve(ip, (bool) entry.getProperty(tsOutputTrustedKey, false))) continue;
+        const auto device = entry.getProperty("controlDevice").toString().getLargeIntValue();
+        if (device > 0) mGrants[ip] = {device, (int)entry.getProperty("controlBits", 0) & 3};
         if (entry.hasProperty("mixGain"))
             mTsDeviceMix[ip] = { jlimit(0.0f, 2.0f, (float) entry.getProperty("mixGain")),
                                  (bool) entry.getProperty("mixMuted", false) };
@@ -10433,6 +10449,9 @@ void SonobusAudioProcessor::removeApprovedAddress(const String & address)
     const auto ip = tsNormalizeAddr(address);
     if (ip.isEmpty()) return;
     mReconnectPolicy.forget(ip);
+    setControlGrant(ip, 0);
+    mRequests.erase(ip);
+    mAnswers.erase(ip);
     {
         // Match the network thread's core -> presence lock order. Remove all
         // ports, including pending sessions, before allowing another invite.
@@ -10453,7 +10472,7 @@ void SonobusAudioProcessor::removeApprovedAddress(const String & address)
             if (tsNormalizeAddr(mRemotePeers[i]->endpoint->ipaddr) == ip)
                 removeRemotePeer(i, true);
     }
-    if (getJoinTarget() == ip) setJoined(false);
+    if (getJoinTarget() == ip) setInputDevice(false);
     storeGlobalState();
 }
 
@@ -10611,7 +10630,7 @@ void SonobusAudioProcessor::tsAutoReconnectTick()
     {
         const ScopedReadLock sl (mCoreLock);
         for (const auto & addr : autoAddrs) {
-            if (mTsTailnetOnly && isJoined() && addr != getJoinTarget()) continue;
+            if (mTsTailnetOnly && isInputDevice() && addr != getJoinTarget()) continue;
             if (!isAddressApproved(addr) || isAddressBlocked(addr)) continue;
             Snap s;
             s.addr = addr;
@@ -10637,7 +10656,7 @@ void SonobusAudioProcessor::tsAutoReconnectTick()
 
     for (auto & s : snaps) {
         // a device the user muted is kept as is: re-inviting would undo the mute
-        if (s.obs.exists && !s.recvAllow && !isJoined()) continue;
+        if (s.obs.exists && !s.recvAllow && !isInputDevice()) continue;
 
         switch (mReconnectPolicy.update(s.addr, s.obs, now)) {
             case tailsoncale::ReconnectPolicy::Action::Invite:
@@ -10749,7 +10768,7 @@ void SonobusAudioProcessor::tsLoadRoleState()
     // Before 0.7.3 a role announcement alone could grant reconnect permission.
     // Retain the device list, but require explicit consent to send to it.
     const auto oldTarget = getJoinTarget();
-    if (mTsTailnetOnly && oldTarget.isNotEmpty() && !mTsAccess.outputs.contains(oldTarget)) {
+    if (mTsTailnetOnly && oldTarget.isNotEmpty() && (!isInputDevice() || !mTsAccess.outputs.contains(oldTarget))) {
         mGlobalState.removeProperty(tsJoinTargetKey, nullptr);
         setAddressAutoReconnect(oldTarget, false);
         storeGlobalState();
@@ -10771,9 +10790,13 @@ tailsoncale::OutputClaim SonobusAudioProcessor::tsOwnClaim() const
 
 void SonobusAudioProcessor::setOutputDevice(bool flag)
 {
+    if (flag && !isJoined()) return;
+    ++mControlRevision;
+    tsCancelCapture();
+    mRemoteOwner.clear();
     if (flag) {
         const bool manual = mTsManualRole;
-        if (isJoined()) setJoined(false);
+        if (isInputDevice()) setInputDevice(false);
         mTsManualRole = manual;
         tailsoncale::OutputClaim newest;
         {
@@ -10805,6 +10828,7 @@ void SonobusAudioProcessor::setOutputDevice(bool flag)
 
 void SonobusAudioProcessor::setOutputDeviceByUser(bool flag)
 {
+    if (flag && !isJoined()) return;
     mTsAutoOut = {};
     mTsManualRole = flag;
     setOutputDevice(flag);
@@ -10872,8 +10896,8 @@ void SonobusAudioProcessor::tsPollLocalOutput()
 #else
     const bool canRejoin = tailsoncale::SystemAudioCapture::isSupported();
 #endif
-    const auto action = tailsoncale::decideAutoOutput(event, mTsUnmetered && getAutoOutputEnabled(), isOutputDevice(),
-                                                      isJoined(), canRejoin, mTsAutoOut);
+    const auto action = tailsoncale::decideAutoOutput(event, isJoined() && mTsUnmetered && getAutoOutputEnabled(), isOutputDevice(),
+                                                      isInputDevice(), canRejoin, mTsAutoOut);
     switch (action) {
         case tailsoncale::AutoOutputAction::ClaimOutput:
         {
@@ -10891,14 +10915,280 @@ void SonobusAudioProcessor::tsPollLocalOutput()
         case tailsoncale::AutoOutputAction::ReleaseOutputAndRejoin:
             DBG("TailSON: headphones gone - sharing again");
             setOutputDevice(false);
-            setJoined(true);
+            setInputDevice(true);
             break;
         case tailsoncale::AutoOutputAction::None:
             break;
     }
 }
 
-bool SonobusAudioProcessor::isJoined() const
+void SonobusAudioProcessor::setJoined(bool on)
+{
+    if (on == isJoined()) return;
+    mNoticeUntil = 0;
+    if (!on) standby();
+    mRequests.clear();
+    mAnswers.clear();
+    mTsSession = on ? Uuid().toString() : String();
+    ++mControlRevision;
+    mGlobalState.setProperty("tsMember", on, nullptr);
+    storeGlobalState();
+    tsRefreshDataPolicy();
+    tsUpdateOwnPresence();
+    tsSendPresenceQueries();
+}
+
+void SonobusAudioProcessor::standby()
+{
+    mTsAutoOut = {};
+    tsCancelCapture();
+    if (isInputDevice()) setInputDevice(false);
+    if (isOutputDevice()) setOutputDeviceByUser(false);
+    ++mControlRevision;
+    tsUpdateOwnPresence();
+}
+
+void SonobusAudioProcessor::setMobileStandby(bool on)
+{
+    mMobileStandby = on;
+    mGlobalState.setProperty("tsMobileStandby", on, nullptr);
+    storeGlobalState();
+    tsRefreshDataPolicy();
+}
+
+int SonobusAudioProcessor::controlGrant(const String& ip) const
+{
+    const ScopedLock lock(mPresenceLock);
+    tailsoncale::PresenceInfo peer;
+    const auto grant = mGrants.find(ip);
+    return grant != mGrants.end() && mTsAccess.mayConnect(ip) && mPresenceTable.get(ip, peer)
+        && peer.deviceId > 0 && peer.deviceId == grant->second.device ? grant->second.bits : 0;
+}
+
+void SonobusAudioProcessor::setControlGrant(const String& ip, int mask)
+{
+    tailsoncale::PresenceInfo peer;
+    mask &= 3;
+    {
+        const ScopedLock lock(mPresenceLock);
+        if (mask && (!mTsAccess.mayConnect(ip) || !mPresenceTable.get(ip, peer)
+                     || !peer.participating() || !mPresenceTable.isRunning(ip, Time::getMillisecondCounterHiRes()))) return;
+        if (mask) mGrants[ip] = {peer.deviceId, mask};
+        else mGrants.erase(ip);
+    }
+    for (auto entry : mGlobalState.getChildWithName(tsApprovedAddressesKey))
+        if (tsNormalizeAddr(entry.getProperty(tsAddressValueKey).toString()) == ip) {
+            entry.setProperty("controlDevice", String(peer.deviceId), nullptr);
+            entry.setProperty("controlBits", mask, nullptr);
+        }
+    ++mControlRevision;
+    if (ip == mCaptureFrom) tsCancelCapture();
+    if (ip == mRemoteOwner && !(mask & (isInputDevice() ? 1 : 2))) standby();
+    storeGlobalState();
+    tsUpdateOwnPresence();
+    tsSendPresenceQueries();
+}
+
+void SonobusAudioProcessor::tsNotice(const String& text)
+{
+    mControlNotice = text;
+    mNoticeUntil = Time::getMillisecondCounterHiRes() + 4500;
+}
+
+String SonobusAudioProcessor::controlStatus() const
+{
+    if (Time::getMillisecondCounterHiRes() < mNoticeUntil) return mControlNotice;
+    return mRequests.empty() ? String() : TRANS("Waiting for remote device");
+}
+
+bool SonobusAudioProcessor::control(const String& ip, tailsoncale::ControlAction action, int value)
+{
+    using namespace tailsoncale;
+    if (!isJoined() || !tunnelReady() || dataPaused()) return false;
+    for (const auto& e : getPresenceEntries()) {
+        const auto& p = e.info;
+        if (ip != e.address || !e.running || !p.participating() || !isAddressApproved(ip)) continue;
+        ControlRequest req {Uuid().toString(), p.session, p.stamp, p.revision, action, value};
+        if (ControlPolicy::check(req, p.session, p.revision, p.stamp, p.grants,
+                                 p.joined, p.isOutput, p.remoteAvailable) != ControlResult::applied) break;
+        if (mRequests.count(ip) && action != ControlAction::idle) break;
+        mRequests[ip] = {req, Time::getMillisecondCounterHiRes() + 11000};
+        mNoticeUntil = 0;
+        tsUpdateOwnPresence();
+        tsSendPresenceQueries();
+        return true;
+    }
+    tsNotice(TRANS("Remote control unavailable or busy"));
+    return false;
+}
+
+void SonobusAudioProcessor::stopAll()
+{
+    standby();
+    bool skipped = false;
+    for (const auto& e : getPresenceEntries())
+        if (e.running && (e.info.joined || e.info.isOutput || e.info.pending || mRequests.count(e.address)))
+            if (!control(e.address, tailsoncale::ControlAction::idle)) {
+                mRequests.erase(e.address);
+                skipped = true;
+            }
+    if (skipped) tsNotice(TRANS("Some devices could not be stopped"));
+    tsUpdateOwnPresence();
+}
+
+void SonobusAudioProcessor::tsCancelCapture()
+{
+    if (mCaptureFrom.isNotEmpty()) {
+        tailsoncale::LanDiscovery::captureNotice(false);
+        mAnswers[mCaptureFrom].result = tailsoncale::ControlResult::denied;
+        mCaptureFrom.clear();
+        ++mControlRevision;
+    }
+    if (mRemoteCaptureStarting && mRemoteOwner.isNotEmpty())
+        mAnswers[mRemoteOwner].result = tailsoncale::ControlResult::unavailable;
+    mRemoteCaptureStarting = false;
+}
+
+void SonobusAudioProcessor::answerCapture(bool allow)
+{
+    using namespace tailsoncale;
+    const auto ip = mCaptureFrom;
+    if (ip.isEmpty()) return;
+    tsRefreshDataPolicy();
+    bool valid = false;
+    for (const auto& e : getPresenceEntries())
+        if (e.address == ip && e.running && e.info.session == mCaptureSession
+            && e.info.request.id == mAnswers[ip].id && (controlGrant(ip) & 1)) valid = true;
+    tsCancelCapture();
+    if (allow && valid && isJoined() && mTsUnmetered && tunnelReady()
+        && Time::getMillisecondCounterHiRes() < mCaptureUntil && setInputDevice(true, false)) {
+        mRemoteOwner = ip;
+        mRemoteCaptureStarting = true;
+        mCaptureUntil = Time::getMillisecondCounterHiRes() + 60000;
+        mAnswers[ip].result = ControlResult::pending;
+    }
+    tsUpdateOwnPresence();
+    tsSendPresenceQueries();
+}
+
+void SonobusAudioProcessor::tsControlTick()
+{
+    using namespace tailsoncale;
+    if (!mTsTailnetOnly || !isJoined()) return;
+    // Include edits from the local mixer since the last heartbeat.
+    if (mLastVolume != roundToInt(mWet.get() * 100.f) || mLastOutputMute != mMainRecvMute.get())
+        tsUpdateOwnPresence();
+    const auto now = Time::getMillisecondCounterHiRes();
+    const auto peers = getPresenceEntries();
+    bool changed = false;
+    bool captureValid = false;
+    for (const auto& e : peers) {
+        const auto& ip = e.address;
+        const auto& p = e.info;
+        if (!e.running || !isAddressApproved(ip) || !p.participating()) continue;
+        auto it = mRequests.find(ip);
+        if (it != mRequests.end() && it->second.request.id == p.ack) {
+            if (p.result == ControlResult::pending) {
+                tsNotice(TRANS("Waiting for capture approval"));
+                if (!it->second.awaitingApproval) it->second.until = now + 110000;
+                it->second.awaitingApproval = true;
+            } else {
+                tsNotice(p.result == ControlResult::applied ? TRANS("Remote change applied")
+                         : TRANS("Remote request declined or outdated"));
+                mRequests.erase(it);
+                changed = true;
+            }
+        }
+        const auto& req = p.request;
+        if (req.id.isEmpty()) continue;
+        auto& ack = mAnswers[ip];
+        // Keep the original consent token stable until the user answers.
+        if ((ip == mCaptureFrom || (mRemoteCaptureStarting && ip == mRemoteOwner))
+            && req.id != ack.id && req.action != ControlAction::idle) continue;
+        if (ip == mCaptureFrom && p.session == mCaptureSession && req.id == ack.id) captureValid = true;
+        if (req.id == ack.id) continue;
+        auto result = ControlPolicy::check(req, mTsSession, mControlRevision, (juce::int64)now,
+                                          controlGrant(ip), isInputDevice(), isOutputDevice(), mTsUnmetered);
+        if (dataPaused() || !tunnelReady()
+            || (req.action == ControlAction::input && !SystemAudioCapture::isSupported())
+            || ((mCaptureFrom.isNotEmpty() || mRemoteCaptureStarting)
+                                               && req.action != ControlAction::idle))
+            result = ControlResult::unavailable;
+        if (result == ControlResult::applied) {
+            ++mControlRevision;
+            switch (req.action) {
+                case ControlAction::input:
+                    if (isInputDevice()) break;
+                   #if JUCE_ANDROID
+                    mCaptureFrom = ip;
+                    mCaptureSession = p.session;
+                    mCaptureUntil = now + 45000;
+                    captureValid = true;
+                    LanDiscovery::captureNotice(true);
+                    result = ControlResult::pending;
+                   #else
+                    if (setInputDevice(true, false) && isInputDevice()) mRemoteOwner = ip;
+                    else result = ControlResult::unavailable;
+                   #endif
+                    break;
+                case ControlAction::output:
+                    if (isOutputDevice()) break;
+                    if (!mTsLastBlock || Time::getMillisecondCounter() - mTsLastBlock.load() > 3000) {
+                        result = ControlResult::unavailable;
+                        break;
+                    }
+                    mTsManualRole = false;
+                    mTsAutoOut = {};
+                    setOutputDevice(true);
+                    if (isOutputDevice()) mRemoteOwner = ip;
+                    else result = ControlResult::unavailable;
+                    break;
+                case ControlAction::volume: {
+                    auto* wet = mState.getParameter(paramWet);
+                    wet->setValueNotifyingHost(wet->convertTo0to1(req.value / 100.0f));
+                    break;
+                }
+                case ControlAction::mute:
+                    mState.getParameter(paramMainRecvMute)->setValueNotifyingHost(req.value ? 1.f : 0.f);
+                    break;
+                case ControlAction::stop:
+                case ControlAction::idle: standby(); break;
+                default: break;
+            }
+        }
+        ack = {req.id, result};
+        changed = true;
+    }
+    if (mCaptureFrom.isNotEmpty() && (!captureValid || now >= mCaptureUntil || !mTsUnmetered || !tunnelReady())) {
+        tsCancelCapture();
+        changed = true;
+    }
+    if (mRemoteCaptureStarting) {
+        if (mSystemCapture->isRunning() && mTsUnmetered) {
+            mAnswers[mRemoteOwner].result = ControlResult::applied;
+            mRemoteCaptureStarting = false;
+            changed = true;
+        } else if (now >= mCaptureUntil || mSystemCapture->hasFailed() || !mTsUnmetered) {
+            standby();
+            changed = true;
+        }
+    }
+    for (auto i = mRequests.begin(); i != mRequests.end();) {
+        if (now >= i->second.until || dataPaused()) {
+            i = mRequests.erase(i);
+            tsNotice(TRANS("Remote request timed out"));
+            changed = true;
+        } else ++i;
+    }
+    if (changed || std::any_of(mRequests.begin(), mRequests.end(), [](const auto& item) {
+            return !item.second.awaitingApproval;
+        })) {
+        tsUpdateOwnPresence();
+        tsSendPresenceQueries();
+    }
+}
+
+bool SonobusAudioProcessor::isInputDevice() const
 {
     return (bool) mGlobalState.getProperty(tsJoinedKey, false);
 }
@@ -10908,8 +11198,12 @@ String SonobusAudioProcessor::getJoinTarget() const
     return mGlobalState.getProperty(tsJoinTargetKey).toString();
 }
 
-bool SonobusAudioProcessor::setJoined(bool flag)
+bool SonobusAudioProcessor::setInputDevice(bool flag, bool local)
 {
+    if (flag && !isJoined()) return false;
+    ++mControlRevision;
+    tsCancelCapture();
+    mRemoteOwner.clear();
     if (flag) {
         if (!tailsoncale::SystemAudioCapture::isSupported()) return false;
         if (mTsTailnetOnly) {
@@ -10920,7 +11214,7 @@ bool SonobusAudioProcessor::setJoined(bool flag)
         // a joined device shares its system audio - never the microphone
         if (!setSystemAudioCaptureEnabled(true)) return false;
         mGlobalState.setProperty(tsJoinedKey, true, nullptr);
-        mTsManualRole = true;
+        mTsManualRole = local;
         tsRefreshDataPolicy();
     }
     else {
@@ -10933,7 +11227,7 @@ bool SonobusAudioProcessor::setJoined(bool flag)
     storeGlobalState();
     tsUpdateOwnPresence();
     tsRolesTick();
-    if (flag) tsSendPresenceQueries();
+    tsSendPresenceQueries();
     return true;
 }
 
@@ -10999,7 +11293,7 @@ Array<SonobusAudioProcessor::PresenceEntry> SonobusAudioProcessor::getPresenceEn
 
 String SonobusAudioProcessor::outputAwaitingConsent() const
 {
-    if (!mTsTailnetOnly || (!isJoined() && !isOutputDevice())) return {};
+    if (!mTsTailnetOnly || (!isInputDevice() && !isOutputDevice())) return {};
     const ScopedLock lock(mPresenceLock);
     const auto ip = mPresenceTable.currentOutput(Time::getMillisecondCounterHiRes());
     tailsoncale::PresenceInfo info;
@@ -11013,13 +11307,27 @@ void SonobusAudioProcessor::approveOutput(const String& ip)
 {
     if (ip.isEmpty() || outputAwaitingConsent() != ip) return;
     addApprovedAddress(ip);
+    trustOutput(ip, true);
+}
+
+bool SonobusAudioProcessor::trustsOutput(const String& ip) const
+{
+    const ScopedLock lock(mPresenceLock);
+    return mTsAccess.mayConnect(ip) && mTsAccess.outputs.contains(ip);
+}
+
+void SonobusAudioProcessor::trustOutput(const String& ip, bool trust)
+{
     {
         const ScopedLock lock(mPresenceLock);
-        if (!mTsAccess.approve(ip, true)) return;
+        if (!mTsAccess.mayConnect(ip)) return;
+        if (trust) mTsAccess.outputs.addIfNotAlreadyThere(ip);
+        else mTsAccess.outputs.removeString(ip);
     }
     for (auto entry : mGlobalState.getChildWithName(tsApprovedAddressesKey))
         if (tsNormalizeAddr(entry.getProperty(tsAddressValueKey).toString()) == ip)
-            entry.setProperty(tsOutputTrustedKey, true, nullptr);
+            entry.setProperty(tsOutputTrustedKey, trust, nullptr);
+    if (!trust && getJoinTarget() == ip) tsLeaveJoinTarget();
     storeGlobalState();
     tsRolesTick();
 }
@@ -11054,7 +11362,17 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     p.deviceId = mTsDeviceId.load();
     p.isOutput = isOutputDevice();
     p.claim = tsOwnClaim();
-    p.joined = isJoined();
+    p.joined = isInputDevice();
+    p.session = mTsSession;
+    p.stamp = (juce::int64)Time::getMillisecondCounterHiRes();
+    p.pending = mCaptureFrom.isNotEmpty() || mRemoteCaptureStarting;
+    p.remoteAvailable = mTsUnmetered;
+    p.volume = roundToInt(mWet.get() * 100.0f);
+    p.muted = mMainRecvMute.get();
+    if (mLastVolume != p.volume || mLastOutputMute != p.muted) ++mControlRevision;
+    mLastVolume = p.volume;
+    mLastOutputMute = p.muted;
+    p.revision = mControlRevision;
     p.canSend = tailsoncale::SystemAudioCapture::isSupported();
     p.autoOutput = getAutoOutputEnabled();
     {
@@ -11071,7 +11389,23 @@ void SonobusAudioProcessor::tsUpdateOwnPresence()
     const double nowMs = Time::getMillisecondCounterHiRes();
     for (const auto & a : mPresenceTable.addresses())
         if (mTsAccess.mayConnect(a) && mPresenceTable.isRunning(a, nowMs) && p.peers.size() < tailsoncale::PresenceInfo::maxPeers) p.peers.add(a);
+    p.target = target;
     mTsOwnPresenceJson = p.toJson();
+    mFrames.clear();
+    if (isJoined()) {
+        for (const auto& ip : mTsAccess.approved) {
+            auto frame = p;
+            frame.grants = controlGrant(ip);
+            auto req = mRequests.find(ip);
+            if (req != mRequests.end()) frame.request = req->second.request;
+            auto ack = mAnswers.find(ip);
+            if (ack != mAnswers.end()) {
+                frame.ack = ack->second.id;
+                frame.result = ack->second.result;
+            }
+            mFrames[ip] = frame.toJson();
+        }
+    }
     mTsDiscoveryJson = p.discoveryJson();
     mTsSendOnlyTo = target;
     mTsRestrictSend = mTsTailnetOnly || p.isOutput || p.joined || isSystemAudioCaptureEnabled();
@@ -11085,7 +11419,8 @@ void SonobusAudioProcessor::tsSendPresenceQueries()
     if (dataPaused() || !tunnelReady() || !mUdpSocket || mTsOwnPresenceJson.isEmpty()) return;
 
     StringArray candidates, selfIps;
-    String json, discovery;
+    String discovery;
+    std::map<String, String> frames;
     {
         const ScopedLock pl (mPresenceLock);
         mPresenceTable.forgetOld(Time::getMillisecondCounterHiRes());
@@ -11095,7 +11430,7 @@ void SonobusAudioProcessor::tsSendPresenceQueries()
             for (const auto & peer : mTsTailnet.peers)
                 if (peer.online && peer.primaryIp().isNotEmpty()) candidates.addIfNotAlreadyThere(peer.primaryIp());
         }
-        json = mTsOwnPresenceJson;
+        frames = mFrames;
         discovery = mTsDiscoveryJson;
 
         const double now = Time::getMillisecondCounterHiRes();
@@ -11107,29 +11442,20 @@ void SonobusAudioProcessor::tsSendPresenceQueries()
     }
     for (const auto & a : getAllApprovedAddresses()) candidates.addIfNotAlreadyThere(a);
 
-    char buf[AOO_MAXPACKETSIZE];
-    osc::OutboundPacketStream msg(buf, sizeof(buf));
-    try {
-        msg << osc::BeginMessage(SONOBUS_FULLMSG_TSQUERY) << discovery.toRawUTF8() << osc::EndMessage;
-    }
-    catch (const osc::Exception & e) {
-        DBG("exception in presence query construction: " << e.what());
-        return;
-    }
-
-    char fullBuf[AOO_MAXPACKETSIZE];
-    osc::OutboundPacketStream full(fullBuf, sizeof(fullBuf));
-    try {
-        full << osc::BeginMessage(SONOBUS_FULLMSG_TSQUERY) << json.toRawUTF8() << osc::EndMessage;
-    } catch (const osc::Exception&) { return; }
-
     for (const auto & addr : candidates) {
         // presence stays inside the tailnet; MagicDNS names in the approved list are skipped (no blocking DNS here)
+        if (!mTsUnmetered && !isAddressApproved(addr)) continue;
         if (selfIps.contains(addr) || addr == mTsBoundAddress || isAddressBlocked(addr)
             || tailsoncale::TailscaleStatus::transportAddress(addr).isEmpty()) continue;
         if (auto * ep = findOrAddEndpoint(addr, DEFAULT_UDP_PORT)) {
-            const auto& packet = isAddressApproved(addr) ? full : msg;
-            endpoint_send(ep, packet.Data(), (int32_t) packet.Size());
+            const auto frame = frames.find(addr);
+            const auto& payload = frame == frames.end() ? discovery : frame->second;
+            char buf[AOO_MAXPACKETSIZE];
+            osc::OutboundPacketStream packet(buf, sizeof(buf));
+            try {
+                packet << osc::BeginMessage(SONOBUS_FULLMSG_TSQUERY) << payload.toRawUTF8() << osc::EndMessage;
+                endpoint_send(ep, packet.Data(), (int32_t) packet.Size());
+            } catch (const osc::Exception&) { continue; }
         }
     }
 }
@@ -11157,7 +11483,10 @@ void SonobusAudioProcessor::tsHandlePresence(EndpointState * endpoint, const Str
         const double now = Time::getMillisecondCounterHiRes();
         if (mTsAccess.blocked.contains(addr)) return;
         mPresenceTable.update(addr, info, now);
-        if (isQuery) reply = mTsAccess.mayConnect(addr) ? mTsOwnPresenceJson : mTsDiscoveryJson;
+        if (isQuery) {
+            const auto frame = mFrames.find(addr);
+            reply = frame != mFrames.end() && mTsAccess.mayConnect(addr) ? frame->second : mTsDiscoveryJson;
+        }
 
         for (const auto & a : heardOf)
             if (!mPresenceTable.isRunning(a, now) && (mTsHeardOf.count(a) > 0 || mTsHeardOf.size() < 64))
@@ -11287,7 +11616,7 @@ void SonobusAudioProcessor::finishAudioProbes()
 void SonobusAudioProcessor::tsRolesTick()
 {
     finishAudioProbes();
-    if (mTsTailnetOnly && !isJoined() && !isOutputDevice() && getNumberRemotePeers() > 0)
+    if (mTsTailnetOnly && !isInputDevice() && !isOutputDevice() && getNumberRemotePeers() > 0)
         removeAllRemotePeers();
     if (dataPaused()) return;
     const double now = Time::getMillisecondCounterHiRes();
@@ -11304,20 +11633,20 @@ void SonobusAudioProcessor::tsRolesTick()
             setOutputDevice(false);
             // it was sharing its audio before the headphones made it the output: share again,
             // now to the new output
-            if (rejoin) setJoined(true);
+            if (rejoin) setInputDevice(true);
             return;
         }
     }
 
-    if (isJoined() && mSystemCapture && mSystemCapture->hasFailed()) {
+    if (isInputDevice() && mSystemCapture && mSystemCapture->hasFailed()) {
         // the user declined the capture permission/consent or stopped sharing from the system UI
-        setJoined(false);
+        setInputDevice(false);
         return;
     }
 
-    if (isJoined() && !isSystemAudioCaptureEnabled() && !setSystemAudioCaptureEnabled(true)) {
+    if (isInputDevice() && !isSystemAudioCaptureEnabled() && !setSystemAudioCaptureEnabled(true)) {
         // cannot share system audio any more: leave rather than fall back to the microphone
-        setJoined(false);
+        setInputDevice(false);
         return;
     }
 
@@ -11325,7 +11654,7 @@ void SonobusAudioProcessor::tsRolesTick()
     {
         const ScopedLock pl (mPresenceLock);
         const auto trusted = mPresenceTable.trustedOutputs(mTsAccess.outputs, now);
-        d = tailsoncale::decideJoin(isJoined(), isOutputDevice(), getJoinTarget(), trusted, now);
+        d = tailsoncale::decideJoin(isInputDevice(), isOutputDevice(), getJoinTarget(), trusted, now);
     }
     if (d.kind == tailsoncale::JoinDecision::Kind::Switch) {
         DBG("TailSON: sending to output " << d.target);
@@ -11367,8 +11696,8 @@ void SonobusAudioProcessor::tsRolesTick()
         }
     }
 
-    const bool standby = appBackground() && !isJoined() && !isOutputDevice() && getNumberRemotePeers() == 0;
-    if (now - mTsLastQueryMs >= tsPresenceIntervalMs * (standby ? 2 : 1)) {
+    const bool standby = appBackground() && !isInputDevice() && !isOutputDevice() && getNumberRemotePeers() == 0;
+    if ((!standby || isJoined()) && now - mTsLastQueryMs >= tsPresenceIntervalMs * (standby ? 2 : 1)) {
         mTsLastQueryMs = now;
         if (mTsUnmetered && tailsoncale::LanDiscovery::isSupported() && getLanDiscoveryEnabled()) {
             StringArray lan;

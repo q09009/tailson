@@ -71,6 +71,8 @@ private:
     {
         ::juce::String address, name, status, headphones;
         ::juce::Colour dot;
+        bool participant = false, mix = false, muted = false, canSend = false;
+        int grants = 0, volume = 0;
         int peerIndex = -1;       // connected SonoBus peer, -1 if none
         int order = 0;            // sort: output, joined, running, online, offline
     };
@@ -82,7 +84,9 @@ private:
         ::juce::Slider volume { ::juce::Slider::LinearHorizontal, ::juce::Slider::NoTextBox };
         ::juce::TextButton mute { TRANS ("Mute") };
         ::juce::Colour dot;
-        bool hasControls = false;
+        bool hasControls = false, participant = false;
+        ::juce::TextButton input { TRANS ("Input") }, output { TRANS ("Output") },
+                           idle { TRANS ("Standby") }, access { "..." };
         const Palette* palette = nullptr;
         void paint (::juce::Graphics& g) override;
         void resized() override;
@@ -127,7 +131,9 @@ private:
 
     // ---- this device
     ::juce::Label deviceTitle, deviceName;
-    ::juce::ToggleButton outputToggle { TRANS ("Use this device as the output (listen here)") };
+    ::juce::TextButton outputToggle { TRANS ("Output") }, inputButton { TRANS ("Input") },
+                       idleButton { TRANS ("Standby") }, stopAllButton { TRANS ("Stop all") };
+    ::juce::ToggleButton mobile { TRANS ("Allow standby on mobile data") };
     ::juce::TextButton joinButton { TRANS ("Join") };
     ::juce::Label roleStatus, qualityLabel;
     ::juce::Label masterLabel;
@@ -147,8 +153,8 @@ private:
 
     // ---- approval
     ApprovalPopup approval;
-    ::juce::String approvalAddress;
-    bool approvingOutput = false;
+    ::juce::String approvalAddress, captureToken;
+    bool approvingOutput = false, approvingCapture = false;
     std::set<::juce::String> declinedOutputs;
     std::set<::juce::String> deniedThisSession;
 

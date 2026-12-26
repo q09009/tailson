@@ -753,9 +753,22 @@ public:
     /** find TailSON devices on the same Wi-Fi (Android, see tailsoncale/LanDiscovery.h) */
     bool getLanDiscoveryEnabled() const;
     void setLanDiscoveryEnabled(bool flag);
-    bool isJoined() const;
+    bool isJoined() const { return mTsSession.isNotEmpty(); }
+    void setJoined(bool);
+    void standby();
+    void stopAll();
+    void setControlGrant(const String&, int mask);
+    int controlGrant(const String&) const;
+    bool control(const String&, tailsoncale::ControlAction, int value = 0);
+    String controlStatus() const;
+    String captureRequest() const { return mCaptureFrom; }
+    String captureRequestId() const { return mCaptureFrom.isEmpty() ? String() : mAnswers.at(mCaptureFrom).id; }
+    void answerCapture(bool allow);
+    bool mobileStandby() const { return mMobileStandby; }
+    void setMobileStandby(bool);
+    bool isInputDevice() const;
     /** returns false if this platform cannot share its audio */
-    bool setJoined(bool flag);
+    bool setInputDevice(bool flag, bool local = true);
     /** address this device currently sends to (joined only), empty if none */
     String getJoinTarget() const;
     /** this device's name shown to other devices */
@@ -774,6 +787,8 @@ public:
     String getCurrentOutputAddress() const;
     String outputAwaitingConsent() const;
     void approveOutput(const String& ip);
+    bool trustsOutput(const String& ip) const;
+    void trustOutput(const String& ip, bool trust);
     bool tailnetOnly() const { return mTsTailnetOnly; }
     tailsoncale::LanDiscovery::Network networkType() const { return mTsNetwork; }
     juce::int64 sessionData() const { return mTsUsage.session; }
@@ -1447,6 +1462,24 @@ private:
     void tsHandlePresence(EndpointState * endpoint, const String & json, bool isQuery);
     void tsLeaveJoinTarget();
     void tsLoadRoleState();
+    void tsControlTick();
+    void tsCancelCapture();
+    void tsNotice(const String&);
+    // Session, requests and permissions are owned by the message thread.
+    // Only serialized recipient-specific snapshots cross to the UDP thread.
+    struct Grant { juce::int64 device = 0; int bits = 0; };
+    struct PendingControl { tailsoncale::ControlRequest request; double until = 0; bool awaitingApproval = false; };
+    struct Answer { String id; tailsoncale::ControlResult result; };
+    std::map<String, Grant> mGrants;
+    std::map<String, PendingControl> mRequests;
+    std::map<String, Answer> mAnswers;
+    std::map<String, String> mFrames; // guarded by mPresenceLock
+    String mTsSession, mControlNotice, mCaptureFrom, mCaptureSession, mRemoteOwner;
+    double mNoticeUntil = 0, mCaptureUntil = 0;
+    int mControlRevision = 1;
+    bool mMobileStandby = false, mRemoteCaptureStarting = false;
+    bool mLastOutputMute = false;
+    int mLastVolume = -1;
     tailsoncale::OutputClaim tsOwnClaim() const;
     mutable CriticalSection mPresenceLock;
     tailsoncale::PresenceTable mPresenceTable;   // guarded by mPresenceLock

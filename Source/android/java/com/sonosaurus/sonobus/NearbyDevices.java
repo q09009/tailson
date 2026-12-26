@@ -25,6 +25,9 @@ import java.util.Map;
 
 public class NearbyDevices
 {
+    public static void captureNotice(android.content.Context context, boolean visible) {
+        DataAlert.show(context, visible ? DataHandoff.Action.WARN : DataHandoff.Action.CLEAR, false, -1);
+    }
     // A VPN can report several transports. Never infer Wi-Fi just because
     // a Wi-Fi interface exists alongside the active mobile connection.
     private static final DataHandoff handoff = new DataHandoff();

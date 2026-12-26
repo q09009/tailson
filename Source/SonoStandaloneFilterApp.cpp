@@ -870,7 +870,7 @@ public:
                 sonoproc->setAppBackground(true);
                #endif
                 // An output may receive its first stream after the phone locks.
-                const bool waitingForAudio = sonoproc->isOutputDevice() || sonoproc->isJoined();
+                const bool waitingForAudio = sonoproc->isJoined();
                 if (!waitingForAudio && sonoproc->getNumberRemotePeers() == 0 && !mainWindow->pluginHolder->isInterAppAudioConnected()) {
                     // shutdown audio engine
                     DBG("no connections shutting down audio");
