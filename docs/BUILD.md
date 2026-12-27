@@ -75,7 +75,7 @@ Requirements: Android SDK (platform 35), NDK **27.0.12077973**, SDK CMake 3.22.1
 
 Merging to main runs the Linux workflow. To publish, push a version tag such as `v0.8.2` on the intended commit after merging. The tag must match both the CMake project version and Android versionName. Add a matching `## [0.8.2]` section to `CHANGELOG.md` before tagging so the release includes notes.
 
-The Release workflow publishes the Windows ZIP, Linux tarball, Android APK and `SHA256SUMS.txt` after all three builds pass. To test packaging without publishing, run Release manually on a **branch**. A manual run on a matching tag can also publish. Pull requests that change the release workflow build artifacts without publishing.
+The Release workflow publishes the Windows ZIP, Linux tarball, Android APK and `SHA256SUMS.txt` after all three builds pass. The release body links each package and includes a collapsible SHA-256 list generated from the same files as the manifest. To test packaging without publishing, run Release manually on a **branch**. A manual run on a matching tag can also publish. Pull requests that change the release workflow build artifacts without publishing.
 
 ### Release CI signing
 

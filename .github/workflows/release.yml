@@ -17,7 +17,7 @@ on:
     tags: ['v*']
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', 'scripts/release_notes.py', 'tests/test_release_notes.py']
 
 permissions:
   contents: read
@@ -29,6 +29,8 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test release notes
+        run: python3 -m unittest discover -s tests -p test_release_notes.py
       - id: v
         name: Read version and check it matches the tag
         run: |
@@ -160,15 +162,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Release notes from CHANGELOG.md
-        run: |
-          v="${{ needs.version.outputs.version }}"
-          awk -v v="$v" '
-            /^## \[/ { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
-            found { print }
-          ' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "TailSON $v" > notes.md
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - name: Generate download links, checksums and release notes
+        run: python3 scripts/release_notes.py "${{ needs.version.outputs.version }}"
       - uses: softprops/action-gh-release@v2
         with:
           name: TailSON ${{ needs.version.outputs.version }}
